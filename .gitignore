@@ -1,0 +1,99 @@
+# ==========================================
+# .gitignore — Python for Data Science 2
+# ==========================================
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+*.egg
+.eggs/
+*.so
+
+# --- Environnements virtuels ---
+venv/
+env/
+.venv/
+.env/
+ENV/
+
+# --- Données (gros fichiers) ---
+data/*.csv
+data/*.pkl
+data/*.joblib
+data/*.parquet
+data/*.h5
+# Garder les graphiques générés (optionnel)
+!data/.gitkeep
+
+# --- MLflow ---
+mlruns/
+mlartifacts/
+
+# --- Modèles entraînés ---
+*.pkl
+*.joblib
+*.h5
+*.pt
+*.pth
+
+# --- Jupyter ---
+.ipynb_checkpoints/
+*.ipynb
+
+# --- LaTeX compilés ---
+tutos/*.pdf
+tutos/*.aux
+tutos/*.log
+tutos/*.out
+tutos/*.toc
+tutos/*.fls
+tutos/*.fdb_latexmk
+tutos/*.synctex.gz
+tutos/*.nav
+tutos/*.snm
+tutos/*.vrb
+cours/*.pdf
+cours/*.aux
+cours/*.log
+cours/*.out
+cours/*.toc
+cours/*.fls
+cours/*.fdb_latexmk
+cours/*.synctex.gz
+cours/*.nav
+cours/*.snm
+cours/*.vrb
+guide_projet.pdf
+guide_projet.aux
+guide_projet.log
+guide_projet.out
+guide_projet.toc
+
+# --- Node.js / React ---
+frontend/node_modules/
+frontend/dist/
+frontend/.env.local
+frontend/.env.production
+frontend/build/
+
+# --- IDE ---
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# --- Variables d'environnement ---
+.env
+.env.local
+.env.*.local
+
+# --- Docker ---
+.dockerignore_temp

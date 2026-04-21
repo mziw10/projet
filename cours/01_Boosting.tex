@@ -1,0 +1,282 @@
+% =============================================================
+% COURS 01 — Boosting : GBM, XGBoost, LightGBM
+% Slides Beamer — Module Python DS2
+% =============================================================
+\documentclass[aspectratio=169, 10pt]{beamer}
+
+\usetheme{Madrid}
+\usecolortheme[RGB={0,84,159}]{structure}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}[frame number]
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{tikz}
+
+\definecolor{primaryblue}{RGB}{0,84,159}
+\definecolor{accentorange}{RGB}{227,114,34}
+\definecolor{codebg}{RGB}{40,44,52}
+\definecolor{codegreen}{RGB}{152,195,121}
+\definecolor{codecyan}{RGB}{86,182,194}
+
+\lstset{
+  language=Python,
+  backgroundcolor=\color{codebg},
+  basicstyle=\ttfamily\tiny\color{white},
+  keywordstyle=\color{codecyan}\bfseries,
+  stringstyle=\color{codegreen},
+  commentstyle=\color{gray}\itshape,
+  numbers=none,
+  breaklines=true,
+  showstringspaces=false,
+  frame=none,
+  tabsize=4
+}
+
+\title{\textbf{Boosting}}
+\subtitle{GradientBoosting · XGBoost · LightGBM}
+\author{H. Ghazouani}
+\institute{Module Python pour Data Science 2}
+\date{2025 -- 2026}
+
+\begin{document}
+
+\begin{frame}
+\titlepage
+\end{frame}
+
+\begin{frame}{Plan du cours}
+\tableofcontents
+\end{frame}
+
+%=============================================================
+\section{Rappel : Bagging vs Boosting}
+%=============================================================
+
+\begin{frame}{Méthodes d'ensemble}
+\begin{columns}
+\begin{column}{0.48\textwidth}
+\textbf{\color{primaryblue}Bagging} (ex: Random Forest)
+\begin{itemize}
+  \item Modèles entraînés en \textbf{parallèle}
+  \item Chaque modèle : sous-échantillon aléatoire
+  \item Agrégation : vote majoritaire
+  \item Réduit la \textbf{variance}
+\end{itemize}
+\end{column}
+\begin{column}{0.48\textwidth}
+\textbf{\color{accentorange}Boosting}
+\begin{itemize}
+  \item Modèles entraînés en \textbf{séquence}
+  \item Chaque modèle corrige les erreurs du précédent
+  \item Agrégation : somme pondérée
+  \item Réduit biais \textbf{et} variance
+\end{itemize}
+\end{column}
+\end{columns}
+
+\vspace{0.5cm}
+\begin{block}{Idée fondamentale du Boosting}
+Transformer des \emph{weak learners} (apprenants faibles, légèrement mieux
+que le hasard) en un \emph{strong learner} par combinaison séquentielle.
+\end{block}
+\end{frame}
+
+%=============================================================
+\section{AdaBoost}
+%=============================================================
+
+\begin{frame}{AdaBoost — Principe}
+\begin{enumerate}
+  \item Initialiser les poids uniformément : $w_i = \frac{1}{N}$
+  \item Pour $t = 1, \ldots, T$ :
+  \begin{itemize}
+    \item Entraîner $h_t$ sur les données pondérées
+    \item Calculer l'erreur pondérée : $\varepsilon_t = \sum_i w_i \cdot \mathbf{1}[h_t(x_i) \neq y_i]$
+    \item Calculer le poids du modèle : $\alpha_t = \frac{1}{2} \ln\left(\frac{1 - \varepsilon_t}{\varepsilon_t}\right)$
+    \item Mettre à jour les poids : $w_i \leftarrow w_i \cdot e^{-\alpha_t y_i h_t(x_i)}$
+    \item Normaliser les poids
+  \end{itemize}
+  \item Prédiction finale : $H(x) = \text{sign}\left(\sum_t \alpha_t h_t(x)\right)$
+\end{enumerate}
+
+\begin{alertblock}{Intuition}
+Les exemples \emph{mal classés} reçoivent un poids plus élevé,
+forçant le modèle suivant à se concentrer sur eux.
+\end{alertblock}
+\end{frame}
+
+%=============================================================
+\section{Gradient Boosting}
+%=============================================================
+
+\begin{frame}{Gradient Boosting — Idée clé}
+\begin{block}{Formulation générale}
+On cherche $F^*(x) = \arg\min_F \mathbb{E}[L(y, F(x))]$
+
+À chaque étape $t$ : $F_t(x) = F_{t-1}(x) + \eta \cdot h_t(x)$
+
+où $h_t$ est ajusté pour minimiser la perte $L$.
+\end{block}
+
+\begin{columns}
+\begin{column}{0.5\textwidth}
+\textbf{Pseudo-résidus} (gradient négatif) :
+$$r_{it} = -\left[\frac{\partial L(y_i, F(x_i))}{\partial F(x_i)}\right]_{F = F_{t-1}}$$
+\end{column}
+\begin{column}{0.5\textwidth}
+Pour la perte quadratique ($L = (y - F)^2/2$) :
+$$r_{it} = y_i - F_{t-1}(x_i)$$
+$\rightarrow$ résidus classiques !
+\end{column}
+\end{columns}
+
+\vspace{0.4cm}
+Le nouvel arbre $h_t$ est ajusté pour \textbf{prédire les pseudo-résidus}.
+\end{frame}
+
+%=============================================================
+\section{XGBoost}
+%=============================================================
+
+\begin{frame}{XGBoost — Améliorations clés}
+\begin{itemize}
+  \item \textbf{Régularisation} $L_1$ et $L_2$ dans la fonction objectif
+  \item \textbf{Approximate Greedy Algorithm} : splits approximatifs rapides
+  \item \textbf{Column Subsampling} : comme Random Forest
+  \item \textbf{Sparsity Awareness} : gestion native des valeurs manquantes
+  \item \textbf{Parallélisation} sur CPU/GPU
+  \item \textbf{Early Stopping} : arrêt si aucune amélioration sur le val set
+\end{itemize}
+
+\begin{exampleblock}{Hyperparamètres importants}
+\begin{tabular}{ll}
+\texttt{n\_estimators}   & Nombre d'arbres \\
+\texttt{max\_depth}      & Profondeur max (3–10) \\
+\texttt{learning\_rate}  & Taux d'apprentissage (0.01–0.3) \\
+\texttt{subsample}       & Fraction d'échantillons par arbre \\
+\texttt{colsample\_bytree} & Fraction de features par arbre \\
+\end{tabular}
+\end{exampleblock}
+\end{frame}
+
+\begin{frame}[fragile]{XGBoost — Code}
+\begin{lstlisting}
+import xgboost as xgb
+
+model = xgb.XGBClassifier(
+    n_estimators=200,       # Nombre d'arbres
+    max_depth=5,            # Profondeur max
+    learning_rate=0.1,      # Shrinkage
+    subsample=0.8,          # Sous-échantillonnage lignes
+    colsample_bytree=0.8,   # Sous-échantillonnage colonnes
+    eval_metric="logloss",
+    random_state=42,
+    n_jobs=-1
+)
+
+model.fit(X_train, y_train,
+          eval_set=[(X_test, y_test)],
+          verbose=50)
+\end{lstlisting}
+\end{frame}
+
+%=============================================================
+\section{LightGBM}
+%=============================================================
+
+\begin{frame}{LightGBM — Différences avec XGBoost}
+\begin{columns}
+\begin{column}{0.48\textwidth}
+\textbf{XGBoost} : croissance \emph{level-wise}
+\begin{itemize}
+  \item Divise tous les noeuds du même niveau
+  \item Plus stable mais plus lent
+\end{itemize}
+\vspace{0.3cm}
+\begin{tikzpicture}[scale=0.6]
+\node[circle,fill=primaryblue!30,draw] (r) at (2,2) {};
+\node[circle,fill=primaryblue!30,draw] (a) at (1,1) {};
+\node[circle,fill=primaryblue!30,draw] (b) at (3,1) {};
+\node[circle,fill=primaryblue!30,draw] (c) at (0.5,0) {};
+\node[circle,fill=primaryblue!30,draw] (d) at (1.5,0) {};
+\node[circle,fill=primaryblue!30,draw] (e) at (2.5,0) {};
+\node[circle,fill=primaryblue!30,draw] (f) at (3.5,0) {};
+\draw (r)--(a)--(c); \draw (a)--(d);
+\draw (r)--(b)--(e); \draw (b)--(f);
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.48\textwidth}
+\textbf{LightGBM} : croissance \emph{leaf-wise}
+\begin{itemize}
+  \item Divise uniquement le noeud avec le gain max
+  \item Plus rapide, peut overfit si mal paramétré
+\end{itemize}
+\vspace{0.3cm}
+\begin{tikzpicture}[scale=0.6]
+\node[circle,fill=accentorange!40,draw] (r) at (2,3) {};
+\node[circle,fill=accentorange!40,draw] (a) at (1,2) {};
+\node[circle,fill=accentorange!40,draw] (b) at (3,2) {};
+\node[circle,fill=accentorange!40,draw] (c) at (0,1) {};
+\node[circle,fill=accentorange!40,draw] (d) at (2,1) {};
+\node[circle,fill=accentorange!40,draw] (e) at (-0.5,0) {};
+\node[circle,fill=accentorange!40,draw] (f) at (0.5,0) {};
+\draw (r)--(a)--(c)--(e); \draw (c)--(f);
+\draw (a)--(d); \draw (r)--(b);
+\end{tikzpicture}
+\end{column}
+\end{columns}
+\end{frame}
+
+%=============================================================
+\section{Comparaison}
+%=============================================================
+
+\begin{frame}{Comparaison des algorithmes de Boosting}
+\begin{table}
+\small
+\begin{tabular}{lccc}
+\toprule
+& \textbf{GBM sklearn} & \textbf{XGBoost} & \textbf{LightGBM} \\
+\midrule
+Vitesse & Lent & Rapide & Très rapide \\
+Mémoire & Élevée & Modérée & Faible \\
+Categorical natif & Non & Non & Oui \\
+GPU & Non & Oui & Oui \\
+Régularisation & Non & L1 + L2 & L1 + L2 \\
+Missing values & Non & Natif & Natif \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{block}{Recommandation pratique}
+\begin{itemize}
+  \item Dataset $<100$K lignes : XGBoost ou LightGBM équivalents
+  \item Dataset $>100$K lignes : préférer \textbf{LightGBM}
+  \item GPU disponible : XGBoost ou LightGBM avec \texttt{device="cuda"}
+\end{itemize}
+\end{block}
+\end{frame}
+
+\begin{frame}{Résumé}
+\begin{block}{Ce qu'il faut retenir}
+\begin{enumerate}
+  \item \textbf{Boosting} = modèles séquentiels, chacun corrige le précédent
+  \item \textbf{GBM} = descente de gradient dans l'espace des fonctions
+  \item \textbf{XGBoost} = GBM + régularisation + parallélisation
+  \item \textbf{LightGBM} = XGBoost + leaf-wise + encore plus rapide
+  \item Toujours utiliser \textbf{early stopping} + \textbf{validation set}
+\end{enumerate}
+\end{block}
+
+\vspace{0.3cm}
+\textbf{Référence tutoriel :} \texttt{tuto\_04\_modeling.pdf}\\
+\textbf{Script de référence :} \texttt{code/modeling.py}
+\end{frame}
+
+\end{document}

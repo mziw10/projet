@@ -1,0 +1,215 @@
+% =============================================================
+% COURS 03 — MLflow & Suivi d'Expériences
+% Slides Beamer — Module Python DS2
+% =============================================================
+\documentclass[aspectratio=169, 10pt]{beamer}
+\usetheme{Madrid}
+\usecolortheme[RGB={0,84,159}]{structure}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}[frame number]
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{booktabs}
+
+\definecolor{codebg}{RGB}{40,44,52}
+\definecolor{codegreen}{RGB}{152,195,121}
+\definecolor{codecyan}{RGB}{86,182,194}
+
+\lstset{language=Python,backgroundcolor=\color{codebg},
+  basicstyle=\ttfamily\tiny\color{white},keywordstyle=\color{codecyan}\bfseries,
+  stringstyle=\color{codegreen},breaklines=true,showstringspaces=false,frame=none}
+
+\title{\textbf{MLflow}}
+\subtitle{Suivi d'Expériences · Model Registry · Déploiement}
+\author{H. Ghazouani}
+\institute{Module Python pour Data Science 2}
+\date{2025 -- 2026}
+
+\begin{document}
+\begin{frame}\titlepage\end{frame}
+\begin{frame}{Plan}\tableofcontents\end{frame}
+
+\section{Le Problème du Suivi}
+\begin{frame}{Sans MLflow : le chaos}
+\begin{block}{Situation typique}
+\begin{itemize}
+  \item Vous lancez 50 expériences avec des paramètres différents
+  \item Vous notez les résultats dans un Excel, un Notion, ou votre mémoire
+  \item Vous ne savez plus quel script a produit quel résultat
+  \item Le modèle "que vous avez mis en prod" est introuvable
+\end{itemize}
+\end{block}
+
+\begin{alertblock}{Problèmes concrets}
+\begin{itemize}
+  \item Non-reproductibilité des expériences
+  \item Perte de temps pour retrouver le meilleur run
+  \item Collaboration impossible en équipe
+  \item Pas de versioning des modèles
+\end{itemize}
+\end{alertblock}
+\end{frame}
+
+\section{Architecture MLflow}
+\begin{frame}{Les 4 composants de MLflow}
+\begin{columns}
+\begin{column}{0.48\textwidth}
+\textbf{MLflow Tracking}
+\begin{itemize}
+  \item Log des paramètres, métriques, artefacts
+  \item Interface web pour comparer les runs
+  \item Stockage local ou distant
+\end{itemize}
+\vspace{0.3cm}
+\textbf{MLflow Projects}
+\begin{itemize}
+  \item Packager le code ML pour la reproductibilité
+  \item Format standardisé (\texttt{MLproject})
+\end{itemize}
+\end{column}
+\begin{column}{0.48\textwidth}
+\textbf{MLflow Models}
+\begin{itemize}
+  \item Format universel pour sauvegarder les modèles
+  \item Compatible sklearn, XGBoost, PyTorch...
+\end{itemize}
+\vspace{0.3cm}
+\textbf{MLflow Model Registry}
+\begin{itemize}
+  \item Versionning des modèles
+  \item Cycle de vie : Staging $\to$ Production $\to$ Archived
+\end{itemize}
+\end{column}
+\end{columns}
+\end{frame}
+
+\section{MLflow Tracking}
+\begin{frame}[fragile]{Concepts fondamentaux}
+\begin{block}{Hiérarchie}
+\textbf{Experiment} $\supset$ \textbf{Run} $\supset$ \{Params, Metrics, Artifacts, Tags\}
+\end{block}
+
+\begin{lstlisting}
+import mlflow
+
+# Définir l'expérience
+mlflow.set_experiment("Adult_Income_Classification")
+
+with mlflow.start_run(run_name="XGBoost_v1"):
+    # Logger les hyperparamètres
+    mlflow.log_param("n_estimators", 200)
+    mlflow.log_param("max_depth", 5)
+    mlflow.log_param("learning_rate", 0.1)
+
+    # Entraîner le modèle...
+    model.fit(X_train, y_train)
+
+    # Logger les métriques
+    mlflow.log_metric("f1_score", 0.8231)
+    mlflow.log_metric("accuracy", 0.8754)
+    mlflow.log_metric("roc_auc", 0.9102)
+
+    # Sauvegarder un artefact (ex: confusion matrix)
+    mlflow.log_artifact("data/confusion_matrix.png")
+
+    # Sauvegarder le modèle
+    mlflow.sklearn.log_model(model, "model")
+\end{lstlisting}
+\end{frame}
+
+\begin{frame}[fragile]{Lancer l'interface web}
+\begin{exampleblock}{Commande}
+\begin{lstlisting}
+# Dans un terminal
+mlflow ui --port 5000
+
+# Ouvrir dans le navigateur
+# http://localhost:5000
+\end{lstlisting}
+\end{exampleblock}
+
+\begin{block}{Fonctionnalités de l'UI}
+\begin{itemize}
+  \item Tableau comparatif de tous les runs
+  \item Filtrage et tri par métrique
+  \item Visualisation des paramètres et métriques
+  \item Téléchargement des artefacts
+  \item Comparaison visuelle de deux runs
+\end{itemize}
+\end{block}
+\end{frame}
+
+\section{Autologging}
+\begin{frame}[fragile]{MLflow Autologging}
+\begin{block}{Autolog : tout en une ligne}
+MLflow peut logger automatiquement les paramètres, métriques et modèles
+pour les frameworks courants.
+\end{block}
+
+\begin{lstlisting}
+import mlflow
+
+# Activer l'autologging sklearn
+mlflow.sklearn.autolog()
+
+# C'est tout ! MLflow logue automatiquement :
+# - Tous les hyperparamètres
+# - Les métriques de CV
+# - Le modèle entraîné
+# - La feature importance (si disponible)
+
+with mlflow.start_run():
+    model.fit(X_train, y_train)
+    # Logging automatique !
+\end{lstlisting}
+
+\begin{alertblock}{Attention}
+L'autolog peut logger trop d'informations. Pour un contrôle précis,
+préférez le logging manuel.
+\end{alertblock}
+\end{frame}
+
+\section{Récupérer le meilleur modèle}
+\begin{frame}[fragile]{Model Registry}
+\begin{lstlisting}
+from mlflow.tracking import MlflowClient
+
+client = MlflowClient()
+
+# Trouver le meilleur run d'une expérience
+experiment = client.get_experiment_by_name("Adult_Income_Classification")
+runs = client.search_runs(
+    experiment_ids=[experiment.experiment_id],
+    order_by=["metrics.f1_score DESC"],
+    max_results=1
+)
+
+best_run = runs[0]
+print(f"Meilleur run ID : {best_run.info.run_id}")
+print(f"F1-score        : {best_run.data.metrics['f1_score']:.4f}")
+
+# Charger le meilleur modèle
+model_uri = f"runs:/{best_run.info.run_id}/model"
+best_model = mlflow.sklearn.load_model(model_uri)
+\end{lstlisting}
+\end{frame}
+
+\begin{frame}{Résumé}
+\begin{block}{Ce qu'il faut retenir}
+\begin{enumerate}
+  \item MLflow résout le problème du suivi d'expériences ML
+  \item \textbf{Experiment} $>$ \textbf{Run} $>$ \{Params, Metrics, Artifacts\}
+  \item \texttt{mlflow.start\_run()} pour démarrer un run
+  \item \texttt{log\_param/log\_metric/log\_artifact} pour tout enregistrer
+  \item L'UI (\texttt{mlflow ui}) permet la comparaison visuelle
+  \item \texttt{mlflow.sklearn.log\_model()} pour versionner les modèles
+\end{enumerate}
+\end{block}
+\textbf{Référence tutoriel :} \texttt{tuto\_04\_modeling.pdf}\\
+\textbf{Script de référence :} \texttt{code/modeling.py}
+\end{frame}
+
+\end{document}

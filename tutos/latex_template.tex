@@ -1,0 +1,259 @@
+% =============================================================
+% TEMPLATE LATEX COMMUN — Module Python pour Data Science 2
+% Haythem Ghazouani — 2025-2026
+% Usage : \input{latex_template} dans chaque tuto
+% =============================================================
+
+\documentclass[11pt, a4paper]{article}
+
+% ---- Encodage & Langue ----
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+
+% ---- Mise en page ----
+\usepackage[top=2.5cm, bottom=2.5cm, left=2.5cm, right=2.5cm]{geometry}
+\usepackage{fancyhdr}
+\usepackage{lastpage}
+\usepackage{parskip}
+\usepackage{microtype}
+
+% ---- Typographie ----
+\usepackage{lmodern}
+\usepackage{xcolor}
+
+% ---- Couleurs du thème ----
+\definecolor{primaryblue}{RGB}{0, 84, 159}
+\definecolor{accentorange}{RGB}{227, 114, 34}
+\definecolor{lightgray}{RGB}{245, 245, 245}
+\definecolor{darkgray}{RGB}{60, 60, 60}
+\definecolor{codebg}{RGB}{40, 44, 52}
+\definecolor{codegreen}{RGB}{152, 195, 121}
+\definecolor{codeyellow}{RGB}{229, 192, 123}
+\definecolor{codecyan}{RGB}{86, 182, 194}
+\definecolor{codeorange}{RGB}{209, 154, 102}
+\definecolor{codered}{RGB}{224, 108, 117}
+\definecolor{successgreen}{RGB}{39, 174, 96}
+\definecolor{warningyellow}{RGB}{241, 196, 15}
+
+% ---- Boîtes colorées ----
+\usepackage[most]{tcolorbox}
+
+% Boîte Objectif
+\newtcolorbox{objectivebox}{
+  colback=primaryblue!8!white,
+  colframe=primaryblue,
+  fonttitle=\bfseries\color{white},
+  title={\faTarget\ Objectifs},
+  arc=4pt,
+  boxrule=1.5pt,
+  left=8pt, right=8pt, top=6pt, bottom=6pt
+}
+
+% Boîte Concept
+\newtcolorbox{conceptbox}[1]{
+  colback=accentorange!8!white,
+  colframe=accentorange,
+  fonttitle=\bfseries,
+  title={#1},
+  arc=4pt,
+  boxrule=1.5pt,
+  left=8pt, right=8pt
+}
+
+% Boîte Astuce
+\newtcolorbox{tipbox}{
+  colback=successgreen!8!white,
+  colframe=successgreen,
+  fonttitle=\bfseries\color{successgreen},
+  title={💡 Conseil},
+  arc=4pt,
+  boxrule=1pt,
+  left=8pt, right=8pt
+}
+
+% Boîte Attention
+\newtcolorbox{warningbox}{
+  colback=warningyellow!15!white,
+  colframe=warningyellow!80!black,
+  fonttitle=\bfseries,
+  title={⚠️ Attention},
+  arc=4pt,
+  boxrule=1pt,
+  left=8pt, right=8pt
+}
+
+% Boîte Exercice
+\newtcolorbox{exercisebox}[1]{
+  colback=purple!5!white,
+  colframe=purple!60!black,
+  fonttitle=\bfseries\color{purple!60!black},
+  title={✏️ Exercice #1},
+  arc=4pt,
+  boxrule=1.5pt,
+  left=8pt, right=8pt, top=6pt, bottom=6pt
+}
+
+% Boîte Résultat attendu
+\newtcolorbox{resultbox}{
+  colback=darkgray!5!white,
+  colframe=darkgray!40,
+  fonttitle=\bfseries,
+  title={📋 Résultat attendu},
+  arc=4pt,
+  boxrule=1pt,
+  left=8pt, right=8pt
+}
+
+% ---- Code listings ----
+\usepackage{listings}
+\usepackage{lstautogobble}
+
+\lstdefinestyle{pythonstyle}{
+  language=Python,
+  backgroundcolor=\color{codebg},
+  basicstyle=\ttfamily\small\color{white},
+  keywordstyle=\color{codecyan}\bfseries,
+  stringstyle=\color{codegreen},
+  commentstyle=\color{gray}\itshape,
+  numberstyle=\tiny\color{gray},
+  emphstyle=\color{codeyellow},
+  emph={import,from,as,def,return,class,self,True,False,None},
+  numbers=left,
+  numbersep=8pt,
+  stepnumber=1,
+  tabsize=4,
+  showstringspaces=false,
+  breaklines=true,
+  breakatwhitespace=true,
+  frame=none,
+  rulecolor=\color{gray},
+  xleftmargin=15pt,
+  xrightmargin=5pt,
+  aboveskip=8pt,
+  belowskip=8pt,
+  autogobble=true
+}
+
+\lstdefinestyle{bashstyle}{
+  language=bash,
+  backgroundcolor=\color{darkgray!90!black},
+  basicstyle=\ttfamily\small\color{white},
+  keywordstyle=\color{codegreen},
+  commentstyle=\color{gray},
+  numbers=none,
+  frame=none,
+  xleftmargin=10pt,
+  xrightmargin=5pt,
+  aboveskip=6pt,
+  belowskip=6pt,
+  autogobble=true
+}
+
+\lstdefinestyle{jsonstyle}{
+  backgroundcolor=\color{codebg},
+  basicstyle=\ttfamily\small\color{white},
+  stringstyle=\color{codegreen},
+  numbers=none,
+  frame=none,
+  xleftmargin=10pt,
+  aboveskip=6pt,
+  belowskip=6pt
+}
+
+% ---- Raccourcis ----
+\newcommand{\py}[1]{\lstinline[style=pythonstyle]{#1}}
+\newcommand{\cmd}[1]{\texttt{\colorbox{darkgray!20}{\textcolor{darkgray}{#1}}}}
+
+% ---- Graphiques & Tableaux ----
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{float}
+
+% ---- Mathématiques ----
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{amsthm}
+
+% ---- Liens hypertexte ----
+\usepackage{hyperref}
+\hypersetup{
+  colorlinks=true,
+  linkcolor=primaryblue,
+  urlcolor=primaryblue,
+  citecolor=accentorange
+}
+
+% ---- Icônes ----
+\usepackage{fontawesome5}
+
+% ---- En-tête / Pied de page ----
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{darkgray}\textbf{Python pour la Data Science 2}}
+\fancyhead[R]{\small\color{darkgray}H. Ghazouani — 2025/2026}
+\fancyfoot[C]{\small\color{darkgray}Page \thepage\ / \pageref{LastPage}}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0.2pt}
+
+% ---- Style des sections ----
+\usepackage{titlesec}
+\titleformat{\section}
+  {\large\bfseries\color{primaryblue}}
+  {\thesection.}{0.5em}{}
+  [\color{primaryblue}\titlerule]
+
+\titleformat{\subsection}
+  {\normalsize\bfseries\color{darkgray}}
+  {\thesubsection}{0.5em}{}
+
+\titleformat{\subsubsection}
+  {\small\bfseries\color{accentorange}}
+  {\thesubsubsection}{0.5em}{}
+
+% ---- Enumération ----
+\usepackage{enumitem}
+\setlist[itemize]{leftmargin=1.5em, itemsep=2pt}
+\setlist[enumerate]{leftmargin=1.5em, itemsep=2pt}
+
+% ---- Commande de page de titre ----
+\newcommand{\tutotitle}[4]{%
+  % #1 = Numéro tuto, #2 = Titre, #3 = Semaine(s), #4 = Description courte
+  \begin{titlepage}
+    \pagecolor{primaryblue}
+    \color{white}
+    \vspace*{2cm}
+    \begin{center}
+      {\Huge\bfseries Python pour la Data Science 2}\\[0.5cm]
+      {\large Module Projet — Institut [Votre Établissement]}\\[2cm]
+      \begin{tcolorbox}[
+        colback=white,
+        colframe=white,
+        arc=8pt,
+        width=0.85\textwidth,
+        boxrule=0pt
+      ]
+        \centering
+        \color{primaryblue}
+        {\small\bfseries TUTORIEL #1}\\[0.3cm]
+        {\LARGE\bfseries #2}\\[0.5cm]
+        \color{darkgray}{\normalsize #4}
+      \end{tcolorbox}
+      \vspace{1.5cm}
+      \begin{tabular}{rl}
+        \faCalendar\ \textbf{Semaine(s)} & #3 \\[0.3cm]
+        \faUser\ \textbf{Enseignant} & Haythem Ghazouani \\[0.3cm]
+        \faGithub\ \textbf{Repo} & \href{https://github.com/haythemghz/Python-for-Data-Science-Project}{github.com/haythemghz/...} \\[0.3cm]
+        \faCalendarAlt\ \textbf{Année} & 2025 -- 2026 \\
+      \end{tabular}
+      \vfill
+      {\small\itshape Ce tutoriel accompagne le projet de Data Science 2.\\
+      Référez-vous toujours au \texttt{guide\_projet.pdf} pour le contexte général.}
+    \end{center}
+  \end{titlepage}
+  \nopagecolor
+  \newpage
+}

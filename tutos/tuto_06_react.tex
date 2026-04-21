@@ -1,0 +1,356 @@
+% =============================================================
+% TUTORIEL 06 — Frontend React
+% Semaines 10-11 — Module Python DS2
+% =============================================================
+\input{latex_template}
+\begin{document}
+
+\tutotitle{06}{Frontend avec React \& Vite}{Semaines 10--11}%
+{Construire une interface graphique pour interagir avec l'API FastAPI}
+
+\tableofcontents\newpage
+
+%=============================================================
+\section{Introduction}
+%=============================================================
+
+\begin{objectivebox}
+À la fin de ce tutoriel vous saurez :
+\begin{itemize}
+  \item Créer un projet React avec \textbf{Vite}
+  \item Comprendre les composants, props, state (\texttt{useState})
+  \item Appeler l'API FastAPI depuis React (\texttt{fetch} / \texttt{axios})
+  \item Construire un formulaire de prédiction
+  \item Afficher les résultats dynamiquement
+\end{itemize}
+\end{objectivebox}
+
+%=============================================================
+\section{Création du Projet React}
+%=============================================================
+
+\begin{lstlisting}[style=bashstyle]
+# Prérequis : Node.js >= 18
+node --version
+
+# Créer le projet Vite + React
+npm create vite@latest frontend -- --template react
+cd frontend
+npm install
+npm install axios
+
+# Démarrer en mode développement
+npm run dev
+# --> http://localhost:5173
+\end{lstlisting}
+
+%=============================================================
+\section{Structure d'un Composant React}
+%=============================================================
+
+\begin{lstlisting}[style=pythonstyle, caption={Composant fonctionnel React (JSX)}]
+// src/components/HelloWorld.jsx
+import { useState } from 'react'
+
+// Un composant = une fonction qui retourne du JSX
+function HelloWorld({ name }) {
+  // useState : état local du composant
+  const [count, setCount] = useState(0)
+
+  return (
+    <div className="card">
+      <h2>Bonjour, {name} !</h2>
+      <p>Vous avez cliqué {count} fois</p>
+      <button onClick={() => setCount(count + 1)}>
+        Cliquer
+      </button>
+    </div>
+  )
+}
+
+export default HelloWorld
+\end{lstlisting}
+
+%=============================================================
+\section{Appel API avec axios}
+%=============================================================
+
+\begin{lstlisting}[style=pythonstyle, caption={Appel à l'API FastAPI}]
+// src/api/predict.js
+import axios from 'axios'
+
+const API_BASE = 'http://localhost:8000'
+
+export async function predictIncome(formData) {
+  const response = await axios.post(`${API_BASE}/predict`, {
+    age:            parseInt(formData.age),
+    workclass:      formData.workclass,
+    education_num:  parseInt(formData.education_num),
+    marital_status: formData.marital_status,
+    occupation:     formData.occupation,
+    relationship:   formData.relationship,
+    race:           formData.race,
+    sex:            formData.sex,
+    capital_gain:   parseFloat(formData.capital_gain) || 0,
+    capital_loss:   parseFloat(formData.capital_loss) || 0,
+    hours_per_week: parseInt(formData.hours_per_week),
+    native_country: formData.native_country
+  })
+  return response.data
+}
+
+export async function checkHealth() {
+  const response = await axios.get(`${API_BASE}/health`)
+  return response.data
+}
+\end{lstlisting}
+
+%=============================================================
+\section{Formulaire de Prédiction}
+%=============================================================
+
+\begin{lstlisting}[style=pythonstyle, caption={Composant formulaire principal}]
+// src/components/PredictionForm.jsx
+import { useState } from 'react'
+import { predictIncome } from '../api/predict'
+
+const INITIAL_FORM = {
+  age: '', workclass: 'Private', education_num: '13',
+  marital_status: 'Never-married', occupation: 'Other-service',
+  relationship: 'Not-in-family', race: 'White', sex: 'Male',
+  capital_gain: '0', capital_loss: '0',
+  hours_per_week: '40', native_country: 'United-States'
+}
+
+function PredictionForm() {
+  const [form, setForm]       = useState(INITIAL_FORM)
+  const [result, setResult]   = useState(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError]     = useState(null)
+
+  const handleChange = (e) => {
+    setForm({ ...form, [e.target.name]: e.target.value })
+  }
+
+  const handleSubmit = async (e) => {
+    e.preventDefault()
+    setLoading(true)
+    setError(null)
+    try {
+      const data = await predictIncome(form)
+      setResult(data)
+    } catch (err) {
+      setError(err.response?.data?.detail || "Erreur de connexion à l'API")
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <div className="form-container">
+      <h1>Prédiction de Revenu</h1>
+      <form onSubmit={handleSubmit}>
+
+        <div className="form-grid">
+          <div className="field">
+            <label>Âge</label>
+            <input type="number" name="age"
+              value={form.age} onChange={handleChange}
+              min="17" max="100" required />
+          </div>
+
+          <div className="field">
+            <label>Secteur d'activité</label>
+            <select name="workclass"
+              value={form.workclass} onChange={handleChange}>
+              {["Private","Self-emp-not-inc","Self-emp-inc",
+                "Federal-gov","Local-gov","State-gov",
+                "Without-pay"].map(opt => (
+                <option key={opt} value={opt}>{opt}</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="field">
+            <label>Niveau d'études (1-16)</label>
+            <input type="number" name="education_num"
+              value={form.education_num} onChange={handleChange}
+              min="1" max="16" required />
+          </div>
+
+          <div className="field">
+            <label>Heures / semaine</label>
+            <input type="number" name="hours_per_week"
+              value={form.hours_per_week} onChange={handleChange}
+              min="1" max="99" required />
+          </div>
+
+          <div className="field">
+            <label>Sexe</label>
+            <select name="sex"
+              value={form.sex} onChange={handleChange}>
+              <option value="Male">Homme</option>
+              <option value="Female">Femme</option>
+            </select>
+          </div>
+        </div>
+
+        <button type="submit" disabled={loading} className="submit-btn">
+          {loading ? "Calcul en cours..." : "Prédire le revenu"}
+        </button>
+      </form>
+
+      {error && (
+        <div className="error-box">
+          <strong>Erreur :</strong> {error}
+        </div>
+      )}
+
+      {result && (
+        <div className={`result-box ${result.prediction === 1 ? 'above' : 'below'}`}>
+          <h2>Résultat de la Prédiction</h2>
+          <div className="result-label">{result.label}</div>
+          <p>Probabilité : <strong>{result.confidence}</strong></p>
+          <div className="probability-bar">
+            <div style={{ width: result.confidence }}
+                 className="probability-fill" />
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export default PredictionForm
+\end{lstlisting}
+
+%=============================================================
+\section{CSS — Mise en Forme}
+%=============================================================
+
+\begin{lstlisting}[style=pythonstyle, caption={src/App.css}]
+/* Thème principal */
+:root {
+  --primary: #0054A0;
+  --accent:  #E37222;
+  --bg:      #f8fafc;
+  --card-bg: #ffffff;
+  --border:  #e2e8f0;
+  --text:    #1e293b;
+}
+
+body {
+  font-family: 'Inter', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  margin: 0;
+}
+
+.form-container {
+  max-width: 800px;
+  margin: 2rem auto;
+  padding: 2rem;
+  background: var(--card-bg);
+  border-radius: 12px;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.08);
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.field label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 0.4rem;
+  color: var(--primary);
+}
+
+.field input, .field select {
+  width: 100%;
+  padding: 0.6rem 0.8rem;
+  border: 1.5px solid var(--border);
+  border-radius: 8px;
+  font-size: 1rem;
+  transition: border-color 0.2s;
+}
+
+.field input:focus, .field select:focus {
+  outline: none;
+  border-color: var(--primary);
+}
+
+.submit-btn {
+  width: 100%;
+  padding: 0.9rem;
+  background: var(--primary);
+  color: white;
+  border: none;
+  border-radius: 8px;
+  font-size: 1.1rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s, transform 0.1s;
+}
+
+.submit-btn:hover { background: #003d7a; }
+.submit-btn:active { transform: scale(0.98); }
+.submit-btn:disabled { background: #94a3b8; cursor: not-allowed; }
+
+.result-box {
+  margin-top: 1.5rem;
+  padding: 1.5rem;
+  border-radius: 10px;
+  text-align: center;
+}
+.result-box.above { background: #dcfce7; border: 2px solid #22c55e; }
+.result-box.below { background: #fef3c7; border: 2px solid #f59e0b; }
+.result-label { font-size: 2rem; font-weight: 800; margin: 0.5rem 0; }
+.error-box {
+  margin-top: 1rem;
+  padding: 1rem;
+  background: #fee2e2;
+  border: 2px solid #ef4444;
+  border-radius: 8px;
+  color: #b91c1c;
+}
+\end{lstlisting}
+
+%=============================================================
+\section{Exercice Final}
+%=============================================================
+
+\begin{exercisebox}{1 — Interface Complète}
+\begin{enumerate}
+  \item Complétez le formulaire avec \textbf{toutes les features} de votre dataset
+  \item Ajoutez un indicateur de statut de l'API (\texttt{GET /health})
+  \item Implémentez l'upload d'un fichier CSV pour prédiction batch
+  \item Affichez les résultats batch dans un tableau
+  \item Ajoutez des transitions CSS pour l'affichage des résultats
+\end{enumerate}
+\textbf{Rendu :} code React complet dans \texttt{frontend/src/}
+\end{exercisebox}
+
+%=============================================================
+\section*{Récapitulatif}
+%=============================================================
+
+\begin{resultbox}
+\textbf{Acquis de ce tutoriel :}
+\begin{itemize}
+  \item[$\checkmark$] Projet React + Vite configuré
+  \item[$\checkmark$] Composants, \texttt{useState}, \texttt{useEffect}
+  \item[$\checkmark$] Appel API avec \texttt{axios}
+  \item[$\checkmark$] Formulaire de prédiction dynamique
+  \item[$\checkmark$] Gestion des états : loading, error, result
+
+  \medskip
+  \textbf{Code de référence :} \texttt{frontend/src/}\\
+  \textbf{Prochain tuto :} \texttt{tuto\_07\_docker.pdf}
+\end{itemize}
+\end{resultbox}
+
+\end{document}

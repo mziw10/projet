@@ -1,0 +1,223 @@
+% =============================================================
+% COURS 05 — Docker & Déploiement
+% Slides Beamer — Module Python DS2
+% =============================================================
+\documentclass[aspectratio=169, 10pt]{beamer}
+\usetheme{Madrid}
+\usecolortheme[RGB={0,84,159}]{structure}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}[frame number]
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{tikz}
+
+\definecolor{codebg}{RGB}{40,44,52}
+\definecolor{codegreen}{RGB}{152,195,121}
+\definecolor{codecyan}{RGB}{86,182,194}
+\definecolor{primaryblue}{RGB}{0,84,159}
+
+\lstset{language=Python,backgroundcolor=\color{codebg},
+  basicstyle=\ttfamily\tiny\color{white},keywordstyle=\color{codecyan}\bfseries,
+  stringstyle=\color{codegreen},breaklines=true,showstringspaces=false,frame=none,
+  morestring=[b]"}
+
+\title{\textbf{Docker \& Déploiement}}
+\subtitle{Conteneurisation · Docker Compose · CI/CD}
+\author{H. Ghazouani}
+\institute{Module Python pour Data Science 2}
+\date{2025 -- 2026}
+
+\begin{document}
+\begin{frame}\titlepage\end{frame}
+\begin{frame}{Plan}\tableofcontents\end{frame}
+
+\section{Motivation}
+\begin{frame}{Problème : "Ça marche sur ma machine !"}
+\begin{block}{Situation typique}
+\begin{enumerate}
+  \item Vous développez votre API sur Windows avec Python 3.11
+  \item Votre collègue a Linux avec Python 3.9
+  \item Le serveur de prod tourne sous Python 3.10
+  \item Aucun environnement n'est identique $\Rightarrow$ bugs imprévisibles
+\end{enumerate}
+\end{block}
+
+\begin{exampleblock}{Solution : Docker}
+Docker empaquète l'application \textbf{et son environnement} dans un conteneur.
+Le conteneur s'exécute \textbf{identiquement} partout.
+\end{exampleblock}
+\end{frame}
+
+\section{Concepts Fondamentaux}
+\begin{frame}{VM vs Conteneur}
+\begin{columns}
+\begin{column}{0.48\textwidth}
+\textbf{Machine Virtuelle (VM)}
+\begin{itemize}
+  \item Virtualise le matériel complet
+  \item OS invité complet (Linux, Windows)
+  \item Très lourd (GB)
+  \item Démarrage lent (minutes)
+  \item Isolation parfaite
+\end{itemize}
+\end{column}
+\begin{column}{0.48\textwidth}
+\textbf{Conteneur Docker}
+\begin{itemize}
+  \item Partage le kernel de l'OS hôte
+  \item Pas d'OS invité complet
+  \item Léger (MB à quelques GB)
+  \item Démarrage instantané (secondes)
+  \item Isolation par namespace
+\end{itemize}
+\end{column}
+\end{columns}
+
+\vspace{0.4cm}
+\begin{block}{Vocabulaire essentiel}
+\begin{itemize}
+  \item \textbf{Image} : Blueprint immuable (recette de cuisine)
+  \item \textbf{Conteneur} : Instance en cours d'exécution (plat cuisiné)
+  \item \textbf{Registry} : Dépôt d'images (Docker Hub, GHCR)
+  \item \textbf{Dockerfile} : Instructions pour construire une image
+\end{itemize}
+\end{block}
+\end{frame}
+
+\section{Dockerfile}
+\begin{frame}[fragile]{Anatomie d'un Dockerfile}
+\begin{lstlisting}[language=bash]
+# 1. Image de base (OS + Python)
+FROM python:3.11-slim
+
+# 2. Répertoire de travail dans le conteneur
+WORKDIR /app
+
+# 3. Copier et installer les dépendances
+#    (layer séparé pour le cache Docker)
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# 4. Copier le code source
+COPY code/ ./code/
+COPY data/ ./data/
+
+# 5. Port exposé
+EXPOSE 8000
+
+# 6. Commande de démarrage
+CMD ["uvicorn", "code.app:app", "--host", "0.0.0.0", "--port", "8000"]
+\end{lstlisting}
+
+\begin{alertblock}{Ordre important}
+Copiez \texttt{requirements.txt} \textbf{avant} le code source.
+Docker utilise un cache par layer : si les dépendances n'ont pas changé,
+\texttt{pip install} ne sera pas réexécuté.
+\end{alertblock}
+\end{frame}
+
+\begin{frame}[fragile]{Multi-Stage Build (Frontend React)}
+\begin{lstlisting}[language=bash]
+# ===== STAGE 1 : Build React =====
+FROM node:20-alpine AS builder
+WORKDIR /app
+COPY frontend/package*.json ./
+RUN npm ci
+COPY frontend/ .
+RUN npm run build
+# --> /app/dist/ contient le site statique
+
+# ===== STAGE 2 : Nginx (serveur web léger) =====
+FROM nginx:alpine
+COPY --from=builder /app/dist /usr/share/nginx/html
+EXPOSE 80
+CMD ["nginx", "-g", "daemon off;"]
+\end{lstlisting}
+
+\begin{exampleblock}{Avantage du multi-stage}
+L'image finale ne contient \textbf{que Nginx + les fichiers buildés}.
+Node.js et le code source sont éliminés.
+Taille finale : $\sim$30 MB au lieu de $\sim$500 MB.
+\end{exampleblock}
+\end{frame}
+
+\section{Docker Compose}
+\begin{frame}[fragile]{Docker Compose — Orchestrer plusieurs services}
+\begin{lstlisting}[language=bash]
+# docker-compose.yml
+version: '3.9'
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    ports: ["8000:8000"]
+    volumes: ["./data:/app/data"]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      retries: 3
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    ports: ["80:80"]
+    depends_on:
+      backend:
+        condition: service_healthy
+\end{lstlisting}
+\end{frame}
+
+\begin{frame}[fragile]{Commandes Docker essentielles}
+\begin{columns}
+\begin{column}{0.5\textwidth}
+\textbf{Images}
+\begin{lstlisting}[language=bash]
+docker build -t mon-image .
+docker images
+docker rmi mon-image
+\end{lstlisting}
+
+\textbf{Conteneurs}
+\begin{lstlisting}[language=bash]
+docker run -p 8000:8000 mon-image
+docker ps
+docker stop <id>
+docker logs <id>
+\end{lstlisting}
+\end{column}
+\begin{column}{0.5\textwidth}
+\textbf{Docker Compose}
+\begin{lstlisting}[language=bash]
+docker compose up --build
+docker compose up -d  # detached
+docker compose logs -f
+docker compose down
+docker compose down -v
+docker compose ps
+\end{lstlisting}
+\end{column}
+\end{columns}
+\end{frame}
+
+\begin{frame}{Résumé}
+\begin{block}{Ce qu'il faut retenir}
+\begin{enumerate}
+  \item Docker résout le problème "ça marche sur ma machine"
+  \item \textbf{Image} = blueprint ; \textbf{Conteneur} = instance en cours d'exécution
+  \item \textbf{Dockerfile} : instructions pour construire une image
+  \item \textbf{Multi-stage build} : réduire la taille de l'image finale
+  \item \textbf{Docker Compose} : orchestrer backend + frontend en une commande
+  \item \texttt{docker compose up --build} : construire et lancer tout
+\end{enumerate}
+\end{block}
+\textbf{Référence tutoriel :} \texttt{tuto\_07\_docker.pdf}\\
+\textbf{Fichiers de référence :} \texttt{Dockerfile.backend}, \texttt{docker-compose.yml}
+\end{frame}
+
+\end{document}

@@ -1,0 +1,452 @@
+% =============================================================
+% GUIDE DE PROJET — Module Python pour Data Science 2
+% Document de référence complet — 13 semaines
+% =============================================================
+\documentclass[11pt, a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage[top=2.5cm, bottom=2.5cm, left=2.5cm, right=2.5cm]{geometry}
+\usepackage{fancyhdr}
+\usepackage{lastpage}
+\usepackage{parskip}
+\usepackage{microtype}
+\usepackage{lmodern}
+\usepackage{xcolor}
+\usepackage[most]{tcolorbox}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{amsmath}
+\usepackage{fontawesome5}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{listings}
+
+% ---- Couleurs ----
+\definecolor{primaryblue}{RGB}{0, 84, 159}
+\definecolor{accentorange}{RGB}{227, 114, 34}
+\definecolor{lightgray}{RGB}{245, 245, 245}
+\definecolor{darkgray}{RGB}{60, 60, 60}
+\definecolor{successgreen}{RGB}{39, 174, 96}
+\definecolor{warningyellow}{RGB}{241, 196, 15}
+\definecolor{codebg}{RGB}{40, 44, 52}
+\definecolor{codegreen}{RGB}{152, 195, 121}
+\definecolor{codecyan}{RGB}{86, 182, 194}
+
+% ---- Boîtes ----
+\newtcolorbox{importantbox}[1]{
+  colback=primaryblue!8, colframe=primaryblue,
+  fonttitle=\bfseries\color{white}, title={#1},
+  arc=4pt, boxrule=1.5pt, left=8pt, right=8pt
+}
+\newtcolorbox{warnbox}[1]{
+  colback=warningyellow!15, colframe=warningyellow!80!black,
+  fonttitle=\bfseries, title={#1},
+  arc=4pt, boxrule=1pt, left=8pt, right=8pt
+}
+\newtcolorbox{deliverablebox}[1]{
+  colback=successgreen!8, colframe=successgreen,
+  fonttitle=\bfseries\color{successgreen}, title={#1},
+  arc=4pt, boxrule=1.5pt, left=8pt, right=8pt
+}
+
+% ---- Code ----
+\lstset{
+  language=bash,
+  backgroundcolor=\color{codebg},
+  basicstyle=\ttfamily\small\color{white},
+  keywordstyle=\color{codecyan}\bfseries,
+  stringstyle=\color{codegreen},
+  numbers=none, frame=none,
+  breaklines=true, showstringspaces=false,
+  xleftmargin=10pt, aboveskip=6pt, belowskip=6pt
+}
+
+% ---- Styles ----
+\hypersetup{colorlinks=true, linkcolor=primaryblue, urlcolor=primaryblue}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{darkgray}\textbf{Python pour la Data Science 2 — Guide de Projet}}
+\fancyhead[R]{\small\color{darkgray}H. Ghazouani — 2025/2026}
+\fancyfoot[C]{\small\color{darkgray}Page \thepage\ / \pageref{LastPage}}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\titleformat{\section}{\large\bfseries\color{primaryblue}}{\thesection.}{0.5em}{}[\color{primaryblue}\titlerule]
+\titleformat{\subsection}{\normalsize\bfseries\color{darkgray}}{\thesubsection}{0.5em}{}
+\titleformat{\subsubsection}{\small\bfseries\color{accentorange}}{\thesubsubsection}{0.5em}{}
+
+% -------- PAGE DE TITRE --------
+\begin{document}
+
+\begin{titlepage}
+  \pagecolor{primaryblue}
+  \color{white}
+  \vspace*{1.5cm}
+  \begin{center}
+    {\Huge\bfseries Python pour la Data Science 2}\\[0.5cm]
+    {\Large Module 100\% Projet}\\[0.3cm]
+    {\normalsize Institut [Votre Établissement] — Département Informatique}\\[2cm]
+
+    \begin{tcolorbox}[colback=white, colframe=white, arc=8pt, width=0.9\textwidth, boxrule=0pt]
+      \centering\color{primaryblue}
+      {\LARGE\bfseries Guide Complet du Projet}\\[0.5cm]
+      \color{darkgray}{\large Prédiction de Revenu avec Machine Learning}\\[0.3cm]
+      {\normalsize De la collecte de données au déploiement en production}
+    \end{tcolorbox}
+
+    \vspace{1.5cm}
+    \begin{tabular}{rl}
+      \faUser\ \textbf{Enseignant}  & Haythem Ghazouani \\[0.3cm]
+      \faCalendar\ \textbf{Durée}   & 13 semaines \\[0.3cm]
+      \faDatabase\ \textbf{Dataset} & Adult Income (UCI ML Repository) \\[0.3cm]
+      \faGithub\ \textbf{Repo}      & \href{https://github.com/haythemghz/Python-for-Data-Science-Project}{\texttt{github.com/haythemghz/...}} \\[0.3cm]
+      \faCalendarAlt\ \textbf{Année}& 2025 -- 2026 \\
+    \end{tabular}
+
+    \vfill
+    {\small\itshape
+    Ce document constitue la référence principale du module.\\
+    Consultez-le régulièrement pour connaître les attentes et les délais.}
+  \end{center}
+\end{titlepage}
+\nopagecolor
+
+\newpage
+\tableofcontents
+\newpage
+
+% =============================================================
+\section{Présentation du Module}
+% =============================================================
+
+\subsection{Objectifs pédagogiques}
+
+Ce module constitue la continuité du cours \textit{Python pour la Data Science 1}.
+Les étudiants maîtrisent déjà les bases du pipeline ML (KNN, Arbre de Décision,
+Random Forest) et sont capables de réaliser une EDA simple.
+
+Ce module introduit des concepts avancés dans le cadre d'un projet
+guidé de bout en bout :
+
+\begin{itemize}
+  \item \textbf{Techniques avancées de modélisation} : Boosting (XGBoost, LightGBM), Stacking
+  \item \textbf{Feature Selection} : méthodes Filter, Wrapper (RFE), Embedded (Lasso)
+  \item \textbf{Suivi d'expériences} avec MLflow
+  \item \textbf{Déploiement} : API REST avec FastAPI, Frontend React, Docker
+\end{itemize}
+
+\subsection{Format pédagogique}
+
+\begin{importantbox}{\faInfoCircle\ Structure de chaque séance}
+\begin{enumerate}
+  \item \textbf{15 min} — Correction / Q\&A sur la séance précédente
+  \item \textbf{30 min} — Cours magistral (slides)
+  \item \textbf{1h30} — TP guidé par le tutoriel de la semaine
+  \item \textbf{15 min} — Synthèse + présentation des objectifs de la prochaine semaine
+\end{enumerate}
+\end{importantbox}
+
+% =============================================================
+\section{Le Dataset : Adult Income}
+% =============================================================
+
+\begin{importantbox}{\faDatabase\ Dataset Officiel du Module}
+\textbf{Nom} : Adult Income (Census Income)\\
+\textbf{Source} : UCI Machine Learning Repository\\
+\textbf{URL} : \url{https://archive.ics.uci.edu/ml/datasets/adult}\\
+\textbf{Taille} : 48 842 individus, 14 features + 1 cible\\
+\textbf{Objectif} : Prédire si le revenu annuel $> 50$K\$/an (classification binaire)
+\end{importantbox}
+
+\subsection{Description des variables}
+
+\begin{longtable}{llp{7cm}}
+\toprule
+\textbf{Variable} & \textbf{Type} & \textbf{Description} \\
+\midrule
+\texttt{age} & Numérique & Âge de l'individu \\
+\texttt{workclass} & Catégorielle & Secteur d'activité (Private, Gov...) \\
+\texttt{education} & Catégorielle & Niveau d'études (textuel) \\
+\texttt{education-num} & Numérique & Niveau d'études (1–16) \\
+\texttt{marital-status} & Catégorielle & Situation matrimoniale \\
+\texttt{occupation} & Catégorielle & Profession \\
+\texttt{relationship} & Catégorielle & Rôle dans la famille \\
+\texttt{race} & Catégorielle & Origine ethnique \\
+\texttt{sex} & Catégorielle & Sexe \\
+\texttt{capital-gain} & Numérique & Gains en capital (\$) \\
+\texttt{capital-loss} & Numérique & Pertes en capital (\$) \\
+\texttt{hours-per-week} & Numérique & Heures travaillées / semaine \\
+\texttt{native-country} & Catégorielle & Pays d'origine \\
+\midrule
+\textbf{\texttt{income}} & \textbf{Binaire (cible)} & \textbf{1 si revenu $>50$K\$/an, 0 sinon} \\
+\bottomrule
+\end{longtable}
+
+\subsection{Chargement du dataset}
+
+\begin{lstlisting}[language=Python]
+# Méthode 1 : via scikit-learn (recommandée)
+from sklearn.datasets import fetch_openml
+dataset = fetch_openml("adult", version=2, as_frame=True, parser="auto")
+df = dataset.frame
+
+# Méthode 2 : depuis le CSV du repo
+import pandas as pd
+df = pd.read_csv("data/adult.csv")
+\end{lstlisting}
+
+\subsection{Choix de votre propre dataset}
+
+Les étudiants peuvent proposer un dataset alternatif sous réserve de validation
+par l'enseignant. Le dataset doit respecter les critères suivants :
+
+\begin{warnbox}{\faExclamationTriangle\ Critères de sélection du dataset}
+\begin{itemize}
+  \item Minimum \textbf{5 000 lignes} et \textbf{8 features} (numériques et catégorielles)
+  \item Objectif de \textbf{classification supervisée} (binaire ou multi-classes)
+  \item Déséquilibre modéré des classes (pas $>95$\% d'une classe)
+  \item Valeurs manquantes présentes (pour le travail de preprocessing)
+  \item Sources recommandées :
+  \begin{itemize}
+    \item Kaggle : \url{https://www.kaggle.com/datasets}
+    \item UCI : \url{https://archive.ics.uci.edu/ml/datasets.php}
+    \item HuggingFace : \url{https://huggingface.co/datasets}
+    \item Papers with Code : \url{https://paperswithcode.com/datasets}
+  \end{itemize}
+\end{itemize}
+\end{warnbox}
+
+% =============================================================
+\section{Planning 13 Semaines}
+% =============================================================
+
+\begin{longtable}{clp{4cm}p{3.5cm}p{2.5cm}}
+\toprule
+\textbf{S.} & \textbf{Thème} & \textbf{Cours magistral} & \textbf{Tutoriel TP} & \textbf{Livrable} \\
+\midrule
+1 & Setup \& Scraping   & Outils, GitHub, Web Scraping & \href{run:tuto_00_scraping.pdf}{tuto\_00\_scraping} & Choix dataset \\
+2 & EDA Avancée         & Visualisation, outliers & \href{run:tuto_01_eda.pdf}{tuto\_01\_eda} & Rapport EDA \\
+3 & Feature Engineering & Nettoyage, Encodage & \href{run:tuto_02_preprocessing.pdf}{tuto\_02\_preprocessing} & — \\
+4 & Pipeline sklearn    & ColumnTransformer, Pipeline & \href{run:tuto_02_preprocessing.pdf}{tuto\_02\_preprocessing} & Code pipeline \\
+5 & Feature Selection   & Filter, Wrapper, Embedded & \href{run:tuto_03_feature_sel.pdf}{tuto\_03\_feature\_sel} & Rapport FS \\
+6 & Boosting            & GBM, XGBoost, LightGBM & \href{run:tuto_04_modeling.pdf}{tuto\_04\_modeling} & — \\
+7 & Ensembling + MLflow & Stacking, GridSearch, MLflow & \href{run:tuto_04_modeling.pdf}{tuto\_04\_modeling} & Modèle + MLflow \\
+8 & FastAPI Intro       & REST, Pydantic & \href{run:tuto_05_fastapi.pdf}{tuto\_05\_fastapi} & — \\
+9 & FastAPI Avancé      & Endpoints, CORS, Tests & \href{run:tuto_05_fastapi.pdf}{tuto\_05\_fastapi} & API fonctionnelle \\
+10& React Intro         & Composants, State, Props & \href{run:tuto_06_react.pdf}{tuto\_06\_react} & — \\
+11& React + API         & fetch/axios, Intégration & \href{run:tuto_06_react.pdf}{tuto\_06\_react} & Frontend \\
+12& Docker              & Conteneurs, Compose & \href{run:tuto_07_docker.pdf}{tuto\_07\_docker} & App dockerisée \\
+13& Soutenances         & — & — & Projet complet \\
+\bottomrule
+\end{longtable}
+
+% =============================================================
+\section{Livrables \& Critères de Notation}
+% =============================================================
+
+\subsection{Vue d'ensemble}
+
+\begin{center}
+\begin{tabular}{llc}
+\toprule
+\textbf{Livrable} & \textbf{Échéance} & \textbf{Points} \\
+\midrule
+L1 — Choix et présentation du dataset & Semaine 1 & 5 \\
+L2 — Rapport EDA (PDF) & Semaine 2 & 10 \\
+L3 — Code Pipeline Preprocessing & Semaine 4 & 10 \\
+L4 — Rapport Feature Selection & Semaine 5 & 10 \\
+L5 — Modèle + Expériences MLflow & Semaine 7 & 15 \\
+L6 — API FastAPI fonctionnelle & Semaine 9 & 15 \\
+L7 — Frontend React + Intégration & Semaine 11 & 15 \\
+L8 — Application Dockerisée & Semaine 12 & 10 \\
+L9 — Soutenance Finale (10 min + Q\&A) & Semaine 13 & 10 \\
+\midrule
+\textbf{Total} & & \textbf{100} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Détail des critères}
+
+\subsubsection{L2 — Rapport EDA (10 pts)}
+
+\begin{deliverablebox}{\faFileAlt\ Critères — Rapport EDA}
+\begin{tabular}{lc}
+Dimensions, types, valeurs manquantes analysés & 2 pts \\
+Distribution de la cible (déséquilibre commenté) & 2 pts \\
+Minimum 4 visualisations pertinentes & 3 pts \\
+Matrice de corrélation commentée & 1 pt \\
+Outliers identifiés et traités & 1 pt \\
+Rapport propre, structuré, avec conclusions & 1 pt \\
+\end{tabular}
+\end{deliverablebox}
+
+\subsubsection{L5 — Modèle + MLflow (15 pts)}
+
+\begin{deliverablebox}{\faRobot\ Critères — Modélisation}
+\begin{tabular}{lc}
+Minimum 3 modèles entraînés (XGB, LGBM, Stacking) & 4 pts \\
+Chaque run loggé dans MLflow (params + métriques) & 3 pts \\
+GridSearchCV sur le meilleur modèle & 2 pts \\
+SMOTE pour gérer le déséquilibre & 2 pts \\
+Tableau comparatif des modèles & 2 pts \\
+Modèle sauvegardé en \texttt{.pkl} & 2 pts \\
+\end{tabular}
+\end{deliverablebox}
+
+\subsubsection{L9 — Soutenance (10 pts)}
+
+\begin{deliverablebox}{\faMicrophone\ Critères — Soutenance (10 min)}
+\begin{tabular}{lc}
+Présentation claire du dataset et de la problématique & 2 pts \\
+EDA et préprocessing expliqués & 2 pts \\
+Démonstration de l'API (live) & 2 pts \\
+Démonstration du Frontend & 2 pts \\
+Réponses aux questions (compréhension du code) & 2 pts \\
+\end{tabular}
+\end{deliverablebox}
+
+% =============================================================
+\section{Instructions Git \& Livraison}
+% =============================================================
+
+\begin{importantbox}{\faGithub\ Consignes Git}
+\begin{enumerate}
+  \item \textbf{Un repo GitHub par groupe} (ou individuel si projet solo)
+  \item Nommez le repo : \texttt{ds2-projet-[VotreNom]}
+  \item \textbf{Structure obligatoire} (voir ci-dessous)
+  \item \textbf{README.md} obligatoire avec :
+  \begin{itemize}
+    \item Description du projet et du dataset
+    \item Instructions d'installation et de lancement
+    \item Lien vers l'interface MLflow (capture d'écran)
+    \item Auteurs
+  \end{itemize}
+  \item \textbf{.gitignore} : ne versionner ni le modèle .pkl, ni le dossier \texttt{mlruns/}
+\end{enumerate}
+\end{importantbox}
+
+\subsection{Structure du repo attendue}
+
+\begin{lstlisting}[language=bash]
+ds2-projet-votrenom/
+├── README.md               # OBLIGATOIRE
+├── requirements.txt        # OBLIGATOIRE
+├── .gitignore
+├── data/
+│   └── dataset.csv         # ou lien de téléchargement dans README
+├── code/
+│   ├── data_exploration.py
+│   ├── preprocessing.py
+│   ├── feature_selection.py
+│   ├── modeling.py
+│   └── app.py
+├── frontend/
+│   └── src/
+├── Dockerfile.backend
+├── Dockerfile.frontend
+└── docker-compose.yml
+\end{lstlisting}
+
+\subsection{Commits attendus}
+
+\begin{warnbox}{\faExclamationTriangle\ Commits réguliers}
+Au moins \textbf{1 commit par semaine}, avec des messages descriptifs.
+Exemples de bons messages de commit :
+\begin{itemize}
+  \item \texttt{feat: add EDA visualizations for target distribution}
+  \item \texttt{feat: implement XGBoost + MLflow tracking}
+  \item \texttt{feat: add /predict endpoint to FastAPI}
+  \item \texttt{fix: handle missing values in preprocessing pipeline}
+\end{itemize}
+\end{warnbox}
+
+% =============================================================
+\section{Ressources}
+% =============================================================
+
+\subsection{Tutoriels du module}
+
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+\textbf{Fichier PDF} & \textbf{Semaine} & \textbf{Sujet} \\
+\midrule
+\texttt{tuto\_00\_scraping.pdf} & S1 & BeautifulSoup + Selenium \\
+\texttt{tuto\_01\_eda.pdf} & S2 & EDA \& Visualisation avancée \\
+\texttt{tuto\_02\_preprocessing.pdf} & S3-4 & Pipeline sklearn \\
+\texttt{tuto\_03\_feature\_sel.pdf} & S5 & Feature Selection \\
+\texttt{tuto\_04\_modeling.pdf} & S6-7 & Boosting + MLflow \\
+\texttt{tuto\_05\_fastapi.pdf} & S8-9 & FastAPI Backend \\
+\texttt{tuto\_06\_react.pdf} & S10-11 & Frontend React \\
+\texttt{tuto\_07\_docker.pdf} & S12 & Docker \& Déploiement \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Cours magistraux}
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+\textbf{Fichier PDF} & \textbf{Sujet} \\
+\midrule
+\texttt{01\_Boosting.pdf} & GBM, XGBoost, LightGBM \\
+\texttt{02\_Feature\_Selection.pdf} & Filter, Wrapper, Embedded, RFE \\
+\texttt{03\_MLflow.pdf} & Experiment tracking \\
+\texttt{04\_FastAPI.pdf} & API REST et déploiement de modèle \\
+\texttt{05\_Docker.pdf} & Conteneurisation \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Liens utiles}
+
+\begin{itemize}
+  \item \faGithub\ Repo du projet : \url{https://github.com/haythemghz/Python-for-Data-Science-Project}
+  \item \faBook\ Documentation sklearn : \url{https://scikit-learn.org/stable/}
+  \item \faBook\ Documentation XGBoost : \url{https://xgboost.readthedocs.io/}
+  \item \faBook\ Documentation LightGBM : \url{https://lightgbm.readthedocs.io/}
+  \item \faBook\ Documentation MLflow : \url{https://mlflow.org/docs/latest/}
+  \item \faBook\ Documentation FastAPI : \url{https://fastapi.tiangolo.com/}
+  \item \faBook\ Documentation Docker : \url{https://docs.docker.com/}
+\end{itemize}
+
+% =============================================================
+\section{FAQ}
+% =============================================================
+
+\textbf{Q : Puis-je utiliser un dataset différent d'Adult Income ?}\\
+Oui, sous réserve de validation par l'enseignant avant la fin de la Semaine 1.
+Le dataset doit respecter les critères de la section 2.4.
+
+\textbf{Q : Puis-je travailler en binôme ?}\\
+Le travail est individuel sauf accord explicite de l'enseignant.
+
+\textbf{Q : Mon modèle a un F1-score de 0.65, est-ce acceptable ?}\\
+La performance absolue n'est \textbf{pas} le critère principal.
+On évalue la démarche, la rigueur du code, la comparaison des modèles,
+et la compréhension des choix effectués.
+
+\textbf{Q : Dois-je tout dockeriser, même si c'est difficile ?}\\
+La dockerisation est obligatoire (10 pts, L8). Commencez par le backend,
+puis le frontend. Utilisez le \texttt{tuto\_07\_docker.pdf} comme guide.
+
+\textbf{Q : Puis-je utiliser ChatGPT / Copilot pour coder ?}\\
+L'utilisation des LLMs est autorisée comme outil d'assistance,
+mais vous devez être capable d'expliquer \textbf{chaque ligne} de votre code
+lors de la soutenance.
+
+\vfill
+\begin{center}
+\color{darkgray}\small
+Toute question : \href{mailto:h.ghazouani@[votre-univ].fr}{\texttt{h.ghazouani@[votre-univ].fr}}\\
+Ce document est mis à jour au fil du semestre. Consultez le repo GitHub pour la dernière version.
+\end{center}
+
+\end{document}

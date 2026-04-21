@@ -1,0 +1,341 @@
+% =============================================================
+% TUTORIEL 02 — Preprocessing & Pipeline sklearn
+% Semaines 3-4 — Module Python DS2
+% =============================================================
+\input{latex_template}
+\begin{document}
+
+\tutotitle{02}{Preprocessing \& Pipeline Machine Learning}{Semaines 3--4}%
+{Nettoyer, transformer et construire un pipeline sklearn réutilisable}
+
+\tableofcontents\newpage
+
+%=============================================================
+\section{Introduction}
+%=============================================================
+
+\begin{objectivebox}
+À la fin de ce tutoriel vous saurez :
+\begin{itemize}
+  \item Gérer les valeurs manquantes avec \textbf{SimpleImputer}
+  \item Encoder les variables catégorielles (OHE, Ordinal)
+  \item Normaliser les variables numériques (StandardScaler, RobustScaler)
+  \item Construire un \textbf{Pipeline} sklearn modulaire
+  \item Utiliser \textbf{ColumnTransformer} pour traiter chaque type de colonne
+\end{itemize}
+\end{objectivebox}
+
+%=============================================================
+\section{Gestion des Valeurs Manquantes}
+%=============================================================
+
+\begin{conceptbox}{Stratégies d'imputation}
+\begin{itemize}
+  \item \textbf{mean/median} : pour les variables numériques continues
+  \item \textbf{most\_frequent} : pour les variables catégorielles
+  \item \textbf{constant} : remplacer par une valeur fixe (ex: "Unknown")
+  \item \textbf{KNNImputer} : imputation par k plus proches voisins (avancé)
+\end{itemize}
+\end{conceptbox}
+
+\begin{lstlisting}[style=pythonstyle, caption={Traitement des valeurs manquantes}]
+import pandas as pd
+import numpy as np
+from sklearn.impute import SimpleImputer
+
+df = pd.read_csv("data/adult.csv")
+
+# Dans Adult Income, les "?" sont des NaN déguisés
+df.replace("?", np.nan, inplace=True)
+
+print("Valeurs manquantes avant imputation :")
+print(df.isnull().sum()[df.isnull().sum() > 0])
+
+# --- Colonnes numériques ---
+num_imputer = SimpleImputer(strategy="median")
+numerical_cols = ["age", "education-num", "hours-per-week",
+                  "capital-gain", "capital-loss"]
+df[numerical_cols] = num_imputer.fit_transform(df[numerical_cols])
+
+# --- Colonnes catégorielles ---
+cat_imputer = SimpleImputer(strategy="most_frequent")
+categorical_cols = ["workclass", "occupation", "native-country"]
+df[categorical_cols] = cat_imputer.fit_transform(df[categorical_cols])
+
+print("\nValeurs manquantes après imputation :", df.isnull().sum().sum())
+\end{lstlisting}
+
+%=============================================================
+\section{Encodage des Variables Catégorielles}
+%=============================================================
+
+\subsection{One-Hot Encoding (OHE)}
+
+\begin{lstlisting}[style=pythonstyle, caption={OneHotEncoder}]
+from sklearn.preprocessing import OneHotEncoder
+import pandas as pd
+
+# OneHotEncoder sklearn
+ohe = OneHotEncoder(handle_unknown="ignore", sparse_output=False)
+encoded = ohe.fit_transform(df[["workclass", "sex", "race"]])
+
+# Noms des nouvelles colonnes
+col_names = ohe.get_feature_names_out(["workclass", "sex", "race"])
+df_encoded = pd.DataFrame(encoded, columns=col_names)
+print("Nouvelles colonnes créées :", df_encoded.columns.tolist()[:5], "...")
+\end{lstlisting}
+
+\begin{tipbox}
+Utilisez \py{handle_unknown="ignore"} pour éviter les erreurs si de nouvelles
+catégories apparaissent dans les données de test.
+\end{tipbox}
+
+\subsection{Ordinal Encoding}
+
+\begin{lstlisting}[style=pythonstyle, caption={OrdinalEncoder pour les variables ordonnées}]
+from sklearn.preprocessing import OrdinalEncoder
+
+# "education" a un ordre naturel
+education_order = [
+    "Preschool", "1st-4th", "5th-6th", "7th-8th", "9th",
+    "10th", "11th", "12th", "HS-grad", "Some-college",
+    "Assoc-voc", "Assoc-acdm", "Bachelors",
+    "Masters", "Prof-school", "Doctorate"
+]
+ord_enc = OrdinalEncoder(categories=[education_order])
+df["education_encoded"] = ord_enc.fit_transform(df[["education"]])
+\end{lstlisting}
+
+%=============================================================
+\section{Normalisation des Variables Numériques}
+%=============================================================
+
+\begin{conceptbox}{Quand utiliser quel scaler ?}
+\begin{itemize}
+  \item \textbf{StandardScaler} : données approximativement gaussiennes, sans beaucoup d'outliers
+  \item \textbf{MinMaxScaler} : données bornées, vous voulez des valeurs dans $[0, 1]$
+  \item \textbf{RobustScaler} : données avec outliers (utilise médiane et IQR)
+\end{itemize}
+\end{conceptbox}
+
+\begin{lstlisting}[style=pythonstyle, caption={Comparaison des scalers}]
+from sklearn.preprocessing import StandardScaler, MinMaxScaler, RobustScaler
+import matplotlib.pyplot as plt
+
+scalers = {
+    "StandardScaler": StandardScaler(),
+    "MinMaxScaler":   MinMaxScaler(),
+    "RobustScaler":   RobustScaler()
+}
+
+col = "age"
+fig, axes = plt.subplots(1, 4, figsize=(16, 4))
+axes[0].hist(df[col], bins=30, color="#0054A0")
+axes[0].set_title("Original")
+
+for i, (name, scaler) in enumerate(scalers.items(), 1):
+    scaled = scaler.fit_transform(df[[col]])
+    axes[i].hist(scaled, bins=30, color="#E37222")
+    axes[i].set_title(name)
+
+plt.tight_layout()
+plt.savefig("data/scaler_comparison.png", dpi=150)
+plt.close()
+\end{lstlisting}
+
+%=============================================================
+\section{Pipeline sklearn}
+%=============================================================
+
+\begin{conceptbox}{Pourquoi utiliser un Pipeline ?}
+Un \py{Pipeline} enchaîne les étapes de preprocessing + modélisation en un
+seul objet. Avantages :
+\begin{itemize}
+  \item Évite le \textbf{data leakage} (les stats du scaler sont apprises sur le train uniquement)
+  \item Code plus propre et reproductible
+  \item Compatible avec \py{GridSearchCV}
+  \item Un seul appel \py{fit/predict} pour toute la chaîne
+\end{itemize}
+\end{conceptbox}
+
+\begin{lstlisting}[style=pythonstyle, caption={Pipeline simple}]
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.impute import SimpleImputer
+from sklearn.ensemble import RandomForestClassifier
+
+# Pipeline : imputation -> scaling -> modèle
+pipeline = Pipeline(steps=[
+    ("imputer", SimpleImputer(strategy="median")),
+    ("scaler",  StandardScaler()),
+    ("model",   RandomForestClassifier(n_estimators=100, random_state=42))
+])
+
+# Une seule ligne pour tout entraîner
+pipeline.fit(X_train, y_train)
+
+# Prédiction directe
+y_pred = pipeline.predict(X_test)
+\end{lstlisting}
+
+\subsection{ColumnTransformer — Pipeline par type}
+
+\begin{lstlisting}[style=pythonstyle, caption={ColumnTransformer complet}]
+from sklearn.compose import ColumnTransformer
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler, OneHotEncoder
+from sklearn.impute import SimpleImputer
+from sklearn.model_selection import train_test_split
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import classification_report
+import pandas as pd
+import numpy as np
+
+# --- Chargement ---
+df = pd.read_csv("data/adult.csv")
+df.replace("?", np.nan, inplace=True)
+
+# --- Séparation X / y ---
+FEATURES_TO_DROP = ["fnlwgt", "education"]  # Redondants
+TARGET = "income"
+
+X = df.drop(columns=[TARGET] + FEATURES_TO_DROP)
+y = df[TARGET]
+
+# --- Identification des colonnes ---
+numerical_features = X.select_dtypes(include=[np.number]).columns.tolist()
+categorical_features = X.select_dtypes(include=["object"]).columns.tolist()
+
+print(f"Features numériques ({len(numerical_features)}) : {numerical_features}")
+print(f"Features catégorielles ({len(categorical_features)}) : {categorical_features}")
+
+# --- Split train/test ---
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42, stratify=y
+)
+
+# --- Transformers par type de colonne ---
+numerical_transformer = Pipeline(steps=[
+    ("imputer", SimpleImputer(strategy="median")),
+    ("scaler",  StandardScaler())
+])
+
+categorical_transformer = Pipeline(steps=[
+    ("imputer", SimpleImputer(strategy="most_frequent")),
+    ("ohe",     OneHotEncoder(handle_unknown="ignore", sparse_output=False))
+])
+
+# --- ColumnTransformer ---
+preprocessor = ColumnTransformer(transformers=[
+    ("num", numerical_transformer,  numerical_features),
+    ("cat", categorical_transformer, categorical_features)
+])
+
+# --- Pipeline final avec modèle ---
+full_pipeline = Pipeline(steps=[
+    ("preprocessor", preprocessor),
+    ("classifier",   RandomForestClassifier(n_estimators=100, random_state=42))
+])
+
+# --- Entraînement ---
+full_pipeline.fit(X_train, y_train)
+
+# --- Évaluation ---
+y_pred = full_pipeline.predict(X_test)
+print("\nRapport de classification :")
+print(classification_report(y_test, y_pred, target_names=["<=50K", ">50K"]))
+\end{lstlisting}
+
+%=============================================================
+\section{Feature Engineering}
+%=============================================================
+
+\begin{lstlisting}[style=pythonstyle, caption={Création de nouvelles features}]
+def feature_engineering(df):
+    """
+    Crée de nouvelles features à partir des features existantes.
+    
+    Exemples sur le dataset Adult Income :
+    - capital_net : gains - pertes en capital
+    - is_married : indicateur mariage
+    - work_hours_cat : catégorie heures de travail
+    """
+    df = df.copy()
+    
+    # Différence gains/pertes capital
+    df["capital_net"] = df["capital-gain"] - df["capital-loss"]
+    
+    # Indicateur mariage
+    df["is_married"] = df["marital-status"].apply(
+        lambda x: 1 if "Married" in str(x) else 0
+    )
+    
+    # Catégorie heures de travail
+    df["work_hours_cat"] = pd.cut(
+        df["hours-per-week"],
+        bins=[0, 20, 35, 40, 60, 100],
+        labels=["part-time", "reduced", "full-time", "overtime", "excessive"]
+    ).astype(str)
+    
+    # Groupe d'âge
+    df["age_group"] = pd.cut(
+        df["age"],
+        bins=[17, 25, 35, 45, 55, 65, 100],
+        labels=["18-25", "26-35", "36-45", "46-55", "56-65", "65+"]
+    ).astype(str)
+    
+    return df
+
+df_engineered = feature_engineering(df)
+print("Nouvelles features ajoutées :")
+print(df_engineered[["capital_net", "is_married",
+                       "work_hours_cat", "age_group"]].head())
+\end{lstlisting}
+
+\begin{exercisebox}{1 — Ajoutez vos propres features}
+Sur votre propre dataset, créez au moins \textbf{3 nouvelles features} pertinentes.
+Pour chacune, expliquez :
+\begin{itemize}
+  \item Pourquoi cette feature pourrait être informative pour la cible ?
+  \item Comment vous l'avez construite (transformation, combinaison, etc.)
+\end{itemize}
+\end{exercisebox}
+
+%=============================================================
+\section{Exercice Final}
+%=============================================================
+
+\begin{exercisebox}{2 — Pipeline Complet}
+En partant du fichier \texttt{code/preprocessing.py} :
+\begin{enumerate}
+  \item Chargez votre dataset et gérez les valeurs manquantes
+  \item Appliquez du Feature Engineering (min. 2 nouvelles features)
+  \item Construisez un \py{ColumnTransformer} + \py{Pipeline} complet
+  \item Entraînez un \py{RandomForestClassifier} via le pipeline
+  \item Évaluez avec \py{classification\_report}
+  \item Sauvegardez le pipeline entraîné avec \py{joblib.dump()}
+\end{enumerate}
+\textbf{Rendu :} \texttt{code/preprocessing.py} + \texttt{data/pipeline.pkl}
+\end{exercisebox}
+
+%=============================================================
+\section*{Récapitulatif}
+%=============================================================
+
+\begin{resultbox}
+\textbf{Acquis de ce tutoriel :}
+\begin{itemize}
+  \item[$\checkmark$] \textbf{SimpleImputer} : gestion des valeurs manquantes
+  \item[$\checkmark$] \textbf{OneHotEncoder / OrdinalEncoder} : encodage catégoriel
+  \item[$\checkmark$] \textbf{StandardScaler / RobustScaler} : normalisation
+  \item[$\checkmark$] \textbf{Pipeline} : chaîner preprocessing + modèle
+  \item[$\checkmark$] \textbf{ColumnTransformer} : traitement différencié par type
+  \item[$\checkmark$] Feature Engineering : créer de nouvelles features
+
+  \medskip
+  \textbf{Script de référence :} \texttt{code/preprocessing.py}\\
+  \textbf{Prochain tuto :} \texttt{tuto\_03\_feature\_sel.pdf}
+\end{itemize}
+\end{resultbox}
+
+\end{document}

@@ -1,0 +1,250 @@
+% =============================================================
+% TUTORIEL 00 — Web Scraping : BeautifulSoup + Selenium
+% Semaine 1 — Module Python DS2
+% =============================================================
+\input{latex_template}
+\begin{document}
+
+\tutotitle{00}{Web Scraping avec Python}{Semaine 1}%
+{Collecter des données depuis le web avec BeautifulSoup et Selenium}
+
+\tableofcontents\newpage
+
+%=============================================================
+\section{Introduction}
+%=============================================================
+
+\begin{objectivebox}
+À la fin de ce tutoriel vous saurez :
+\begin{itemize}
+  \item Comprendre la structure HTML d'une page web
+  \item Utiliser \textbf{BeautifulSoup} pour les pages statiques
+  \item Utiliser \textbf{Selenium} pour les pages dynamiques (JavaScript)
+  \item Sauvegarder les données scrapées dans un fichier CSV
+\end{itemize}
+\end{objectivebox}
+
+\begin{conceptbox}{Qu'est-ce que le Web Scraping ?}
+Le \textbf{Web Scraping} consiste à extraire automatiquement des données depuis des pages web.
+Deux outils principaux :
+\begin{itemize}
+  \item \textbf{BeautifulSoup} : pages dont le contenu est dans le HTML (statique)
+  \item \textbf{Selenium} : pages dont le contenu est généré par JavaScript (dynamique)
+\end{itemize}
+\end{conceptbox}
+
+\begin{warningbox}
+Vérifiez toujours le fichier \texttt{robots.txt} du site
+(\texttt{https://site.com/robots.txt}) et respectez les Conditions d'Utilisation.
+\end{warningbox}
+
+%=============================================================
+\section{Installation}
+%=============================================================
+
+\begin{lstlisting}[style=bashstyle]
+pip install requests beautifulsoup4 selenium webdriver-manager pandas
+\end{lstlisting}
+
+%=============================================================
+\section{BeautifulSoup — Pages Statiques}
+%=============================================================
+
+\subsection{Principe}
+
+\begin{lstlisting}[style=pythonstyle, caption={Structure de base}]
+import requests
+from bs4 import BeautifulSoup
+
+# 1. Requête HTTP
+url = "https://quotes.toscrape.com"
+response = requests.get(url, headers={"User-Agent": "Mozilla/5.0"})
+
+# 2. Parser le HTML
+soup = BeautifulSoup(response.content, "html.parser")
+
+# 3. Extraire les données
+quotes = soup.find_all("div", class_="quote")
+for q in quotes:
+    text   = q.find("span", class_="text").text.strip()
+    author = q.find("small", class_="author").text.strip()
+    print(f"{author}: {text[:60]}...")
+\end{lstlisting}
+
+\subsection{Méthodes utiles}
+
+\begin{lstlisting}[style=pythonstyle]
+# Trouver un seul element
+el = soup.find("h1")
+
+# Trouver tous les elements
+els = soup.find_all("a", class_="tag")
+
+# Lire le texte
+texte = el.text.strip()
+
+# Lire un attribut
+lien = soup.find("a")["href"]
+
+# Sélecteur CSS
+prix = soup.select_one(".product-price")
+\end{lstlisting}
+
+\subsection{Exemple complet avec pagination}
+
+\begin{lstlisting}[style=pythonstyle, caption={Scraping multi-pages}]
+import requests
+from bs4 import BeautifulSoup
+import pandas as pd
+import time
+
+def scrape_quotes(max_pages=5):
+    all_quotes = []
+    for page in range(1, max_pages + 1):
+        url = f"https://quotes.toscrape.com/page/{page}/"
+        r = requests.get(url, headers={"User-Agent": "Mozilla/5.0"})
+        if r.status_code != 200:
+            break
+        soup = BeautifulSoup(r.content, "html.parser")
+        divs = soup.find_all("div", class_="quote")
+        if not divs:
+            break
+        for d in divs:
+            all_quotes.append({
+                "citation": d.find("span", class_="text").text.strip(),
+                "auteur":   d.find("small", class_="author").text.strip(),
+                "tags":     ", ".join(t.text for t in d.find_all("a", class_="tag")),
+                "page":     page
+            })
+        time.sleep(1)  # Pause polie
+    return pd.DataFrame(all_quotes)
+
+if __name__ == "__main__":
+    df = scrape_quotes(max_pages=3)
+    df.to_csv("data/quotes.csv", index=False)
+    print(f"{len(df)} citations sauvegardées.")
+\end{lstlisting}
+
+\begin{exercisebox}{1}
+\begin{enumerate}
+  \item Exécutez le code et vérifiez le CSV créé.
+  \item Filtrez pour ne garder que les citations avec le tag \texttt{"love"}.
+  \item Ajoutez une colonne \texttt{nb\_mots} contenant le nombre de mots.
+\end{enumerate}
+\end{exercisebox}
+
+%=============================================================
+\section{Selenium — Pages Dynamiques}
+%=============================================================
+
+\begin{conceptbox}{Pourquoi Selenium ?}
+Certains sites (React, Angular) chargent les données via JavaScript \emph{après}
+le chargement initial. BeautifulSoup ne voit que le HTML vide.
+Selenium pilote un vrai navigateur et attend le rendu JS.
+\end{conceptbox}
+
+\begin{lstlisting}[style=pythonstyle, caption={Setup Selenium}]
+from selenium import webdriver
+from selenium.webdriver.chrome.service import Service
+from selenium.webdriver.common.by import By
+from selenium.webdriver.support.ui import WebDriverWait
+from selenium.webdriver.support import expected_conditions as EC
+from webdriver_manager.chrome import ChromeDriverManager
+
+def create_driver(headless=True):
+    opts = webdriver.ChromeOptions()
+    if headless:
+        opts.add_argument("--headless")
+    opts.add_argument("--no-sandbox")
+    opts.add_argument("--disable-dev-shm-usage")
+    driver = webdriver.Chrome(
+        service=Service(ChromeDriverManager().install()),
+        options=opts
+    )
+    return driver
+\end{lstlisting}
+
+\begin{lstlisting}[style=pythonstyle, caption={Scraping avec Selenium}]
+def scrape_dynamic():
+    driver = create_driver(headless=True)
+    data = []
+    try:
+        driver.get("http://quotes.toscrape.com/js/")
+        wait = WebDriverWait(driver, 10)
+        wait.until(EC.presence_of_element_located((By.CLASS_NAME, "quote")))
+
+        for q in driver.find_elements(By.CLASS_NAME, "quote"):
+            data.append({
+                "text":   q.find_element(By.CLASS_NAME, "text").text,
+                "author": q.find_element(By.CLASS_NAME, "author").text
+            })
+    finally:
+        driver.quit()  # Toujours fermer !
+    return pd.DataFrame(data)
+\end{lstlisting}
+
+\begin{tipbox}
+Préférez \py{WebDriverWait} à \py{time.sleep()} : l'attente conditionnelle
+s'adapte à la vitesse du réseau et est plus robuste.
+\end{tipbox}
+
+%=============================================================
+\section{Bonnes Pratiques}
+%=============================================================
+
+\begin{lstlisting}[style=pythonstyle, caption={Scraping respectueux}]
+import time, random
+
+def polite_get(session, url, delay=(1, 3)):
+    """Requête avec délai aléatoire."""
+    time.sleep(random.uniform(*delay))
+    r = session.get(url, timeout=10)
+    r.raise_for_status()
+    return r
+\end{lstlisting}
+
+\begin{warningbox}
+\textbf{Règles à respecter :}
+\begin{itemize}
+  \item Ajoutez un délai entre chaque requête (\texttt{time.sleep})
+  \item Utilisez un \texttt{User-Agent} identifiable
+  \item Ne stockez pas de données personnelles sans consentement
+  \item Consultez \texttt{/robots.txt} avant de scraper
+\end{itemize}
+\end{warningbox}
+
+%=============================================================
+\section{Exercice Final}
+%=============================================================
+
+\begin{exercisebox}{2 — Mini-projet Scraping}
+Scraper les offres d'emploi depuis \url{https://remotive.com/remote-jobs/data}
+\begin{enumerate}
+  \item Extraire : titre, entreprise, type de contrat, date
+  \item Sauvegarder dans \texttt{data/jobs.csv}
+  \item Compter le nombre d'offres par entreprise
+  \item Déterminer la technologie la plus mentionnée dans les titres
+\end{enumerate}
+\textbf{Rendu :} script Python + CSV + rapport d'analyse (1 page)
+\end{exercisebox}
+
+%=============================================================
+\section*{Récapitulatif}
+%=============================================================
+
+\begin{resultbox}
+\textbf{Acquis de ce tutoriel :}
+\begin{itemize}
+  \item[$\checkmark$] \textbf{requests} + \textbf{BeautifulSoup} — pages statiques
+  \item[$\checkmark$] Ciblage HTML : \texttt{find()}, \texttt{find\_all()}, \texttt{select()}
+  \item[$\checkmark$] \textbf{Selenium} — pages dynamiques JavaScript
+  \item[$\checkmark$] Gestion de la pagination
+  \item[$\checkmark$] Éthique du scraping
+
+  \medskip
+  \textbf{Script de référence :} \texttt{code/scraping.py}\\
+  \textbf{Prochain tuto :} \texttt{tuto\_01\_eda.pdf}
+\end{itemize}
+\end{resultbox}
+
+\end{document}

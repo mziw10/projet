@@ -1,0 +1,231 @@
+% =============================================================
+% COURS 02 — Feature Selection
+% Slides Beamer — Module Python DS2
+% =============================================================
+\documentclass[aspectratio=169, 10pt]{beamer}
+\usetheme{Madrid}
+\usecolortheme[RGB={0,84,159}]{structure}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}[frame number]
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{tikz}
+
+\definecolor{primaryblue}{RGB}{0,84,159}
+\definecolor{accentorange}{RGB}{227,114,34}
+\definecolor{codebg}{RGB}{40,44,52}
+\definecolor{codegreen}{RGB}{152,195,121}
+\definecolor{codecyan}{RGB}{86,182,194}
+
+\lstset{language=Python,backgroundcolor=\color{codebg},
+  basicstyle=\ttfamily\tiny\color{white},keywordstyle=\color{codecyan}\bfseries,
+  stringstyle=\color{codegreen},breaklines=true,showstringspaces=false,frame=none}
+
+\title{\textbf{Feature Selection}}
+\subtitle{Filter · Wrapper · Embedded}
+\author{H. Ghazouani}
+\institute{Module Python pour Data Science 2}
+\date{2025 -- 2026}
+
+\begin{document}
+\begin{frame}\titlepage\end{frame}
+\begin{frame}{Plan}\tableofcontents\end{frame}
+
+%=============================================================
+\section{Motivation}
+%=============================================================
+
+\begin{frame}{Pourquoi sélectionner des features ?}
+\begin{columns}
+\begin{column}{0.55\textwidth}
+\begin{block}{Problèmes liés à trop de features}
+\begin{itemize}
+  \item \textbf{Overfitting} : le modèle mémorise le bruit
+  \item \textbf{Temps de calcul} : plus de features = plus lent
+  \item \textbf{Interprétabilité} : 100 features = boîte noire
+  \item \textbf{Malédiction de la dimensionnalité}
+\end{itemize}
+\end{block}
+\end{column}
+\begin{column}{0.4\textwidth}
+\begin{alertblock}{Malédiction de la dimensionnalité}
+En haute dimension ($d \gg N$), les points deviennent équidistants
+$\Rightarrow$ les métriques de distance perdent leur sens.
+\end{alertblock}
+\end{column}
+\end{columns}
+
+\vspace{0.4cm}
+\begin{exampleblock}{Objectif}
+Trouver le \textbf{sous-ensemble minimal de features} qui maximise
+les performances du modèle sur de nouvelles données.
+\end{exampleblock}
+\end{frame}
+
+\begin{frame}{Taxonomie des méthodes}
+\begin{center}
+\begin{tikzpicture}[
+  every node/.style={draw, rounded corners, minimum width=3cm, minimum height=0.8cm, align=center},
+  level distance=1.5cm,
+  sibling distance=4cm
+]
+\node[fill=primaryblue!20] {Feature Selection}
+  child { node[fill=green!20] {\textbf{Filter}\\\small indépendant du modèle} }
+  child { node[fill=orange!20] {\textbf{Wrapper}\\\small utilise le modèle} }
+  child { node[fill=blue!20] {\textbf{Embedded}\\\small pendant l'entraînement} };
+\end{tikzpicture}
+\end{center}
+\end{frame}
+
+%=============================================================
+\section{Méthodes Filter}
+%=============================================================
+
+\begin{frame}{Méthodes Filter — Principe}
+\begin{block}{Caractéristiques}
+\begin{itemize}
+  \item Évaluent les features \textbf{indépendamment} du modèle ML
+  \item Utilisent des statistiques simples
+  \item \textbf{Très rapides} et scalables
+  \item Risque d'ignorer les interactions entre features
+\end{itemize}
+\end{block}
+
+\begin{table}
+\small
+\begin{tabular}{lll}
+\toprule
+\textbf{Méthode} & \textbf{Cas d'usage} & \textbf{Sklearn} \\
+\midrule
+VarianceThreshold & Supprimer features constantes & \texttt{VarianceThreshold} \\
+Corrélation Pearson & Features numériques continues & \texttt{corr()} \\
+Chi-2 ($\chi^2$) & Features catégorielles/binaires & \texttt{SelectKBest(chi2)} \\
+ANOVA F-test & Features numériques / cible catégorielle & \texttt{SelectKBest(f\_classif)} \\
+Information Mutuelle & Relation non-linéaire & \texttt{mutual\_info\_classif} \\
+\bottomrule
+\end{tabular}
+\end{table}
+\end{frame}
+
+%=============================================================
+\section{Méthodes Wrapper — RFE}
+%=============================================================
+
+\begin{frame}{RFE — Recursive Feature Elimination}
+\begin{block}{Algorithme}
+\begin{enumerate}
+  \item Entraîner le modèle avec \textbf{toutes} les features
+  \item Classer les features par importance (coef, importance)
+  \item Éliminer la feature la \textbf{moins importante}
+  \item Répéter jusqu'au nombre désiré de features
+\end{enumerate}
+\end{block}
+
+\begin{columns}
+\begin{column}{0.5\textwidth}
+\textbf{Avantages}
+\begin{itemize}
+  \item Prend en compte les interactions
+  \item Sélection plus précise que Filter
+\end{itemize}
+\end{column}
+\begin{column}{0.5\textwidth}
+\textbf{Inconvénients}
+\begin{itemize}
+  \item Coûteux computationnellement
+  \item Résultat dépend du modèle choisi
+\end{itemize}
+\end{column}
+\end{columns}
+
+\vspace{0.3cm}
+\textbf{RFECV} = RFE + Validation Croisée $\Rightarrow$ trouve automatiquement le nombre optimal de features.
+\end{frame}
+
+%=============================================================
+\section{Méthodes Embedded}
+%=============================================================
+
+\begin{frame}{Embedded — Régularisation L1 (Lasso)}
+\begin{block}{Régularisation L1 — Lasso}
+Ajoute une pénalité $\lambda \sum_j |\beta_j|$ à la fonction de perte.
+
+Effet : les coefficients de features non pertinentes sont mis à \textbf{exactement 0}.
+\end{block}
+
+$$\hat{\beta} = \arg\min_\beta \left[\sum_i L(y_i, f(x_i)) + \lambda \sum_j |\beta_j|\right]$$
+
+\begin{exampleblock}{Intuition géométrique}
+La contrainte L1 est un losange ($ \ell_1$-ball). La solution optimale a
+tendance à se trouver aux \textbf{coins} du losange, où certains coefficients
+valent exactement 0 (solution sparse).
+\end{exampleblock}
+\end{frame}
+
+\begin{frame}{Embedded — Feature Importances (Arbres)}
+\begin{block}{Feature Importance basée sur la réduction d'impureté}
+Pour chaque feature $j$ :
+$$\text{Importance}(j) = \sum_{t \in \text{nœuds}} \Delta \text{Impureté}(t) \cdot \mathbf{1}[t \text{ divise sur } j]$$
+Normalisée pour sommer à 1.
+\end{block}
+
+\begin{alertblock}{Attention}
+Les importances basées sur l'impureté peuvent \textbf{surévaluer} les features
+à haute cardinalité (nombreuses valeurs uniques).
+Préférez \textbf{Permutation Importance} pour une évaluation plus robuste.
+\end{alertblock}
+\end{frame}
+
+%=============================================================
+\section{Comparaison}
+%=============================================================
+
+\begin{frame}{Quelle méthode choisir ?}
+\begin{table}
+\small
+\begin{tabular}{lccc}
+\toprule
+& \textbf{Filter} & \textbf{Wrapper} & \textbf{Embedded} \\
+\midrule
+Vitesse & $\checkmark\checkmark\checkmark$ & $\checkmark$ & $\checkmark\checkmark$ \\
+Interactions & $\times$ & $\checkmark\checkmark$ & $\checkmark$ \\
+Indépendant modèle & Oui & Non & Non \\
+Overfitting & Faible & Élevé & Moyen \\
+Pratique & Simple & Moyen & Simple \\
+\midrule
+\textbf{Recommandé pour} & Baseline rapide & Petit dataset & Grand dataset \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{block}{Bonne pratique}
+\begin{enumerate}
+  \item Commencer par un \textbf{Filter} pour supprimer les features triviales
+  \item Affiner avec \textbf{RFECV} ou \textbf{Embedded}
+  \item Valider avec une \textbf{validation croisée} complète
+\end{enumerate}
+\end{block}
+\end{frame}
+
+\begin{frame}{Résumé}
+\begin{block}{Ce qu'il faut retenir}
+\begin{itemize}
+  \item Trop de features $\Rightarrow$ overfitting + lenteur + interprétabilité réduite
+  \item \textbf{Filter} : statistiques simples, rapide, ne voit pas les interactions
+  \item \textbf{Wrapper (RFE)} : précis mais lent, attention à l'overfitting de sélection
+  \item \textbf{Embedded (Lasso/Importances)} : compromis vitesse/précision
+  \item Toujours valider avec une \textbf{métrique sur données test}
+\end{itemize}
+\end{block}
+
+\textbf{Référence tutoriel :} \texttt{tuto\_03\_feature\_sel.pdf}\\
+\textbf{Script de référence :} \texttt{code/feature\_selection.py}
+\end{frame}
+
+\end{document}

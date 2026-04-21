@@ -1,0 +1,345 @@
+% =============================================================
+% TUTORIEL 04 — Modélisation Avancée + MLflow
+% Semaines 6-7 — Module Python DS2
+% =============================================================
+\input{latex_template}
+\begin{document}
+
+\tutotitle{04}{Modélisation Avancée : Boosting, Ensembling \& MLflow}{Semaines 6--7}%
+{XGBoost, LightGBM, Stacking et suivi d'expériences avec MLflow}
+
+\tableofcontents\newpage
+
+%=============================================================
+\section{Introduction}
+%=============================================================
+
+\begin{objectivebox}
+À la fin de ce tutoriel vous saurez :
+\begin{itemize}
+  \item Comprendre le principe du \textbf{Gradient Boosting}
+  \item Utiliser \textbf{XGBoost} et \textbf{LightGBM}
+  \item Construire un modèle \textbf{Stacking}
+  \item Gérer le déséquilibre avec \textbf{SMOTE}
+  \item Optimiser les hyperparamètres avec \textbf{GridSearchCV}
+  \item Suivre toutes les expériences avec \textbf{MLflow}
+\end{itemize}
+\end{objectivebox}
+
+%=============================================================
+\section{Rappel : Boosting vs Bagging}
+%=============================================================
+
+\begin{conceptbox}{Bagging vs Boosting}
+\begin{itemize}
+  \item \textbf{Bagging} (ex: Random Forest) : entraîne des modèles en \emph{parallèle} sur des sous-échantillons aléatoires. Réduit la variance.
+  \item \textbf{Boosting} : entraîne des modèles en \emph{séquence}, chaque modèle corrige les erreurs du précédent. Réduit biais \emph{et} variance.
+\end{itemize}
+\end{conceptbox}
+
+%=============================================================
+\section{XGBoost}
+%=============================================================
+
+\begin{lstlisting}[style=pythonstyle, caption={XGBoost — usage de base}]
+import xgboost as xgb
+from sklearn.metrics import classification_report, f1_score
+import pandas as pd, numpy as np
+
+# Chargement des données preprocessées
+X_train = pd.read_csv("data/X_train.csv")
+X_test  = pd.read_csv("data/X_test.csv")
+y_train = pd.read_csv("data/y_train.csv").squeeze()
+y_test  = pd.read_csv("data/y_test.csv").squeeze()
+
+# --- Modèle XGBoost ---
+xgb_model = xgb.XGBClassifier(
+    n_estimators=200,
+    max_depth=5,
+    learning_rate=0.1,
+    subsample=0.8,
+    colsample_bytree=0.8,
+    use_label_encoder=False,
+    eval_metric="logloss",
+    random_state=42,
+    n_jobs=-1
+)
+
+xgb_model.fit(
+    X_train, y_train,
+    eval_set=[(X_test, y_test)],
+    verbose=50
+)
+
+y_pred = xgb_model.predict(X_test)
+print(f"F1-score XGBoost : {f1_score(y_test, y_pred):.4f}")
+print(classification_report(y_test, y_pred))
+\end{lstlisting}
+
+%=============================================================
+\section{LightGBM}
+%=============================================================
+
+\begin{lstlisting}[style=pythonstyle, caption={LightGBM — plus rapide que XGBoost}]
+import lightgbm as lgb
+
+lgb_model = lgb.LGBMClassifier(
+    n_estimators=200,
+    num_leaves=31,
+    learning_rate=0.1,
+    subsample=0.8,
+    colsample_bytree=0.8,
+    random_state=42,
+    n_jobs=-1,
+    verbose=-1
+)
+
+lgb_model.fit(
+    X_train, y_train,
+    eval_set=[(X_test, y_test)],
+    callbacks=[lgb.early_stopping(50), lgb.log_evaluation(50)]
+)
+
+y_pred_lgb = lgb_model.predict(X_test)
+print(f"F1-score LightGBM : {f1_score(y_test, y_pred_lgb):.4f}")
+\end{lstlisting}
+
+\begin{tipbox}
+\textbf{LightGBM} est généralement plus rapide que XGBoost grâce à sa stratégie
+de croissance \emph{leaf-wise} plutôt que \emph{level-wise}. Préférez-le sur
+les grands datasets ($>10$K lignes).
+\end{tipbox}
+
+%=============================================================
+\section{Gestion du Déséquilibre — SMOTE}
+%=============================================================
+
+\begin{conceptbox}{SMOTE — Synthetic Minority Oversampling}
+SMOTE génère des exemples synthétiques de la classe minoritaire en interpolant
+entre les exemples existants.
+\textbf{Important :} appliquer SMOTE \emph{uniquement} sur le train set !
+\end{conceptbox}
+
+\begin{lstlisting}[style=pythonstyle, caption={Pipeline avec SMOTE}]
+from imblearn.pipeline import Pipeline as ImbPipeline
+from imblearn.over_sampling import SMOTE
+
+# Pipeline compatible imbalanced-learn
+pipeline_smote = ImbPipeline(steps=[
+    ("smote",      SMOTE(random_state=42)),
+    ("classifier", xgb.XGBClassifier(
+        n_estimators=200, max_depth=5, learning_rate=0.1,
+        use_label_encoder=False, eval_metric="logloss",
+        random_state=42, n_jobs=-1
+    ))
+])
+
+pipeline_smote.fit(X_train, y_train)
+y_pred_smote = pipeline_smote.predict(X_test)
+print(f"F1-score XGB+SMOTE : {f1_score(y_test, y_pred_smote):.4f}")
+\end{lstlisting}
+
+%=============================================================
+\section{Stacking Ensemble}
+%=============================================================
+
+\begin{lstlisting}[style=pythonstyle, caption={StackingClassifier}]
+from sklearn.ensemble import StackingClassifier, RandomForestClassifier
+from sklearn.linear_model import LogisticRegression
+
+base_learners = [
+    ("rf",  RandomForestClassifier(n_estimators=100, random_state=42,
+                                    n_jobs=-1)),
+    ("xgb", xgb.XGBClassifier(n_estimators=100, max_depth=5,
+                                use_label_encoder=False,
+                                eval_metric="logloss", random_state=42)),
+    ("lgb", lgb.LGBMClassifier(n_estimators=100, random_state=42,
+                                 verbose=-1))
+]
+
+stacking = StackingClassifier(
+    estimators=base_learners,
+    final_estimator=LogisticRegression(max_iter=500),
+    cv=5,  # Validation croisée pour les méta-features
+    n_jobs=-1
+)
+
+stacking.fit(X_train, y_train)
+y_pred_stack = stacking.predict(X_test)
+print(f"F1-score Stacking : {f1_score(y_test, y_pred_stack):.4f}")
+\end{lstlisting}
+
+%=============================================================
+\section{MLflow — Suivi des Expériences}
+%=============================================================
+
+\begin{conceptbox}{Pourquoi MLflow ?}
+Sans outil de suivi, on perd vite de vue :
+\begin{itemize}
+  \item Quels hyperparamètres ont été testés ?
+  \item Quel run avait le meilleur F1 ?
+  \item Quel dataset a été utilisé ?
+\end{itemize}
+\textbf{MLflow} enregistre automatiquement tout ça et offre une interface web.
+\end{conceptbox}
+
+\subsection{Lancer l'interface MLflow}
+
+\begin{lstlisting}[style=bashstyle]
+# Démarrer le serveur MLflow (dans un terminal séparé)
+mlflow ui --port 5000
+# Puis ouvrir : http://localhost:5000
+\end{lstlisting}
+
+\subsection{Logger une expérience complète}
+
+\begin{lstlisting}[style=pythonstyle, caption={Expérience MLflow complète}]
+import mlflow
+import mlflow.sklearn
+import mlflow.xgboost
+from sklearn.metrics import (accuracy_score, f1_score,
+                              precision_score, recall_score,
+                              confusion_matrix, roc_auc_score)
+import matplotlib.pyplot as plt, seaborn as sns, joblib
+
+mlflow.set_experiment("Adult_Income_Classification")
+
+def run_experiment(model_name, model, X_train, X_test, y_train, y_test):
+    """Lance et logue une expérience MLflow complète."""
+
+    with mlflow.start_run(run_name=model_name):
+        # --- Entraînement ---
+        model.fit(X_train, y_train)
+
+        # --- Prédictions ---
+        y_pred = model.predict(X_test)
+        y_prob = (model.predict_proba(X_test)[:, 1]
+                  if hasattr(model, "predict_proba") else None)
+
+        # --- Métriques ---
+        metrics = {
+            "accuracy":  accuracy_score(y_test, y_pred),
+            "f1_score":  f1_score(y_test, y_pred),
+            "precision": precision_score(y_test, y_pred),
+            "recall":    recall_score(y_test, y_pred)
+        }
+        if y_prob is not None:
+            metrics["roc_auc"] = roc_auc_score(y_test, y_prob)
+
+        mlflow.log_metrics(metrics)
+
+        # --- Hyperparamètres ---
+        try:
+            mlflow.log_params(model.get_params())
+        except Exception:
+            pass  # Certains modèles complexes peuvent lever une erreur
+
+        # --- Confusion Matrix ---
+        cm = confusion_matrix(y_test, y_pred)
+        fig, ax = plt.subplots(figsize=(5, 4))
+        sns.heatmap(cm, annot=True, fmt="d", cmap="Blues",
+                    xticklabels=["<=50K", ">50K"],
+                    yticklabels=["<=50K", ">50K"])
+        ax.set_title(f"Confusion Matrix — {model_name}")
+        cm_path = f"data/cm_{model_name}.png"
+        plt.savefig(cm_path, dpi=150, bbox_inches="tight")
+        plt.close()
+        mlflow.log_artifact(cm_path)
+
+        # --- Sauvegarde du modèle ---
+        mlflow.sklearn.log_model(model, "model")
+
+        print(f"[{model_name}] F1={metrics['f1_score']:.4f} | "
+              f"AUC={metrics.get('roc_auc', 0):.4f}")
+
+        return model, metrics["f1_score"]
+
+# --- Lancer plusieurs expériences ---
+experiments = {
+    "XGBoost": xgb.XGBClassifier(
+        n_estimators=200, max_depth=5, learning_rate=0.1,
+        use_label_encoder=False, eval_metric="logloss", random_state=42),
+    "LightGBM": lgb.LGBMClassifier(
+        n_estimators=200, num_leaves=31, learning_rate=0.1,
+        random_state=42, verbose=-1),
+    "Stacking": stacking
+}
+
+best_model, best_f1 = None, -1
+for name, model in experiments.items():
+    m, f1 = run_experiment(name, model, X_train, X_test, y_train, y_test)
+    if f1 > best_f1:
+        best_f1, best_model = f1, m
+
+# --- Sauvegarder le meilleur modèle ---
+joblib.dump(best_model, "data/best_model_pipeline.pkl")
+print(f"\nMeilleur modèle sauvegardé (F1={best_f1:.4f})")
+\end{lstlisting}
+
+%=============================================================
+\section{GridSearchCV intégré à MLflow}
+%=============================================================
+
+\begin{lstlisting}[style=pythonstyle, caption={Optimisation des hyperparamètres}]
+from sklearn.model_selection import GridSearchCV
+
+param_grid = {
+    "n_estimators":  [100, 200],
+    "max_depth":     [3, 5, 7],
+    "learning_rate": [0.05, 0.1, 0.2]
+}
+
+with mlflow.start_run(run_name="XGBoost_GridSearch"):
+    gs = GridSearchCV(
+        xgb.XGBClassifier(
+            use_label_encoder=False,
+            eval_metric="logloss", random_state=42),
+        param_grid, cv=5, scoring="f1", n_jobs=-1, verbose=1
+    )
+    gs.fit(X_train, y_train)
+
+    mlflow.log_params(gs.best_params_)
+    best_score = f1_score(y_test, gs.best_estimator_.predict(X_test))
+    mlflow.log_metric("best_f1", best_score)
+    mlflow.sklearn.log_model(gs.best_estimator_, "best_xgb")
+
+    print(f"Meilleurs paramètres : {gs.best_params_}")
+    print(f"Meilleur F1 : {best_score:.4f}")
+\end{lstlisting}
+
+%=============================================================
+\section{Exercice Final}
+%=============================================================
+
+\begin{exercisebox}{1 — Campagne d'Expériences}
+\begin{enumerate}
+  \item Entraînez \textbf{3 modèles} (XGBoost, LightGBM, Stacking) sur votre dataset
+  \item Pour chaque modèle, loguez dans MLflow : paramètres, métriques, confusion matrix
+  \item Lancez l'UI MLflow (\texttt{mlflow ui}) et comparez visuellement les runs
+  \item Appliquez GridSearchCV sur le meilleur modèle et loguez le résultat
+  \item Sauvegardez le meilleur modèle dans \texttt{data/best\_model\_pipeline.pkl}
+\end{enumerate}
+\textbf{Rendu :} \texttt{code/modeling.py} + capture d'écran de l'interface MLflow
+\end{exercisebox}
+
+%=============================================================
+\section*{Récapitulatif}
+%=============================================================
+
+\begin{resultbox}
+\textbf{Acquis de ce tutoriel :}
+\begin{itemize}
+  \item[$\checkmark$] \textbf{XGBoost} : gradient boosting optimisé
+  \item[$\checkmark$] \textbf{LightGBM} : boosting rapide leaf-wise
+  \item[$\checkmark$] \textbf{SMOTE} : gestion du déséquilibre
+  \item[$\checkmark$] \textbf{StackingClassifier} : ensembling avancé
+  \item[$\checkmark$] \textbf{MLflow} : suivi, comparaison et sauvegarde d'expériences
+  \item[$\checkmark$] \textbf{GridSearchCV} : optimisation des hyperparamètres
+
+  \medskip
+  \textbf{Script de référence :} \texttt{code/modeling.py}\\
+  \textbf{Prochain tuto :} \texttt{tuto\_05\_fastapi.pdf}
+\end{itemize}
+\end{resultbox}
+
+\end{document}

@@ -1,0 +1,369 @@
+% =============================================================
+% TUTORIEL 01 — EDA & Visualisation
+% Semaine 2 — Module Python DS2
+% Dataset : Adult Income (UCI)
+% =============================================================
+\input{latex_template}
+\begin{document}
+
+\tutotitle{01}{Exploration \& Visualisation des Données (EDA)}{Semaine 2}%
+{Analyser et visualiser le dataset Adult Income pour en comprendre la structure}
+
+\tableofcontents\newpage
+
+%=============================================================
+\section{Introduction à l'EDA}
+%=============================================================
+
+\begin{objectivebox}
+À la fin de ce tutoriel vous saurez :
+\begin{itemize}
+  \item Charger et inspecter un dataset avec \textbf{pandas}
+  \item Analyser la variable cible (déséquilibre des classes)
+  \item Détecter les valeurs manquantes et les outliers
+  \item Créer des visualisations univariées et bivariées
+  \item Calculer et visualiser la matrice de corrélation
+\end{itemize}
+\end{objectivebox}
+
+\begin{conceptbox}{Qu'est-ce que l'EDA ?}
+L'\textbf{Exploratory Data Analysis} (EDA) est la première étape de tout projet ML.
+Son but : \emph{comprendre les données avant de les modéliser}.
+Elle permet de détecter les problèmes de qualité, les distributions anormales,
+les corrélations, et les features les plus informatives.
+\end{conceptbox}
+
+%=============================================================
+\section{Le Dataset : Adult Income}
+%=============================================================
+
+\begin{lstlisting}[style=pythonstyle, caption={Chargement du dataset}]
+import pandas as pd
+import numpy as np
+
+# Téléchargement depuis sklearn (le plus simple)
+from sklearn.datasets import fetch_openml
+
+print("Téléchargement du dataset Adult Income...")
+dataset = fetch_openml("adult", version=2, as_frame=True, parser="auto")
+df = dataset.frame
+
+# Renommer la colonne cible pour plus de clarté
+df["income"] = df["class"].map({"<=50K": 0, ">50K": 1})
+df = df.drop(columns=["class"])
+
+print(f"Dataset chargé : {df.shape[0]} lignes, {df.shape[1]} colonnes")
+df.to_csv("data/adult.csv", index=False)
+print("Sauvegardé dans data/adult.csv")
+\end{lstlisting}
+
+\subsection{Description des variables}
+
+\begin{longtable}{lll}
+\toprule
+\textbf{Variable} & \textbf{Type} & \textbf{Description} \\
+\midrule
+\texttt{age} & Numérique & Âge de l'individu \\
+\texttt{workclass} & Catégorielle & Secteur d'activité \\
+\texttt{fnlwgt} & Numérique & Poids de l'échantillon (à ignorer) \\
+\texttt{education} & Catégorielle & Niveau d'études \\
+\texttt{education-num} & Numérique & Niveau d'études (numérique) \\
+\texttt{marital-status} & Catégorielle & Situation matrimoniale \\
+\texttt{occupation} & Catégorielle & Profession \\
+\texttt{relationship} & Catégorielle & Rôle dans la famille \\
+\texttt{race} & Catégorielle & Origine ethnique \\
+\texttt{sex} & Catégorielle & Sexe \\
+\texttt{capital-gain} & Numérique & Gains en capital \\
+\texttt{capital-loss} & Numérique & Pertes en capital \\
+\texttt{hours-per-week} & Numérique & Heures travaillées par semaine \\
+\texttt{native-country} & Catégorielle & Pays d'origine \\
+\texttt{income} & Binaire (cible) & 1 si revenu $>50$K, 0 sinon \\
+\bottomrule
+\end{longtable}
+
+%=============================================================
+\section{Inspection Générale}
+%=============================================================
+
+\begin{lstlisting}[style=pythonstyle, caption={Inspection initiale}]
+import pandas as pd
+df = pd.read_csv("data/adult.csv")
+
+# --- Dimensions ---
+print(f"Dimensions : {df.shape}")  # (48842, 15)
+
+# --- Types de colonnes ---
+print("\nTypes :")
+print(df.dtypes)
+
+# --- Statistiques descriptives (numériques) ---
+print("\nStatistiques numériques :")
+print(df.describe())
+
+# --- Statistiques descriptives (catégorielles) ---
+print("\nStatistiques catégorielles :")
+print(df.describe(include="object"))
+
+# --- Aperçu ---
+print("\nPremières lignes :")
+print(df.head())
+\end{lstlisting}
+
+%=============================================================
+\section{Analyse des Valeurs Manquantes}
+%=============================================================
+
+\begin{lstlisting}[style=pythonstyle, caption={Détection des valeurs manquantes}]
+import matplotlib.pyplot as plt
+import missingno as msno
+
+# Comptage des valeurs manquantes
+missing = df.isnull().sum()
+missing_pct = (missing / len(df) * 100).round(2)
+missing_df = pd.DataFrame({
+    "count": missing,
+    "percentage": missing_pct
+}).query("count > 0").sort_values("percentage", ascending=False)
+
+print("Variables avec valeurs manquantes :")
+print(missing_df)
+
+# Visualisation matricielle
+plt.figure(figsize=(12, 6))
+msno.matrix(df, color=(0, 0.33, 0.62), figsize=(12, 6))
+plt.title("Matrice des valeurs manquantes")
+plt.savefig("data/missing_matrix.png", dpi=150, bbox_inches="tight")
+plt.close()
+print("Graphique sauvegardé : data/missing_matrix.png")
+\end{lstlisting}
+
+\begin{tipbox}
+Dans le dataset Adult Income, les valeurs manquantes sont souvent encodées
+comme le caractère \texttt{"?"} (pas de \texttt{NaN} natif).
+Pensez à les remplacer : \py{df.replace("?", np.nan, inplace=True)}
+\end{tipbox}
+
+%=============================================================
+\section{Analyse de la Variable Cible}
+%=============================================================
+
+\begin{lstlisting}[style=pythonstyle, caption={Distribution de la cible}]
+import seaborn as sns
+
+# Répartition des classes
+counts = df["income"].value_counts()
+pcts   = df["income"].value_counts(normalize=True) * 100
+print("Distribution de la cible :")
+for cls, cnt, pct in zip(counts.index, counts, pcts):
+    label = ">50K" if cls == 1 else "<=50K"
+    print(f"  {label} : {cnt} ({pct:.1f}%)")
+
+# Graphique
+fig, axes = plt.subplots(1, 2, figsize=(12, 5))
+
+# Bar chart
+counts_labeled = df["income"].map({0: "<=50K", 1: ">50K"}).value_counts()
+axes[0].bar(counts_labeled.index, counts_labeled.values,
+            color=["#0054A0", "#E37222"], edgecolor="white", linewidth=1.5)
+axes[0].set_title("Distribution de la variable cible", fontsize=14, fontweight="bold")
+axes[0].set_ylabel("Nombre d'individus")
+for i, v in enumerate(counts_labeled.values):
+    axes[0].text(i, v + 200, f"{v:,}", ha="center", fontweight="bold")
+
+# Pie chart
+axes[1].pie(counts_labeled.values, labels=counts_labeled.index,
+            colors=["#0054A0", "#E37222"],
+            autopct="%1.1f%%", startangle=90,
+            wedgeprops={"edgecolor": "white", "linewidth": 2})
+axes[1].set_title("Proportion des classes", fontsize=14, fontweight="bold")
+
+plt.tight_layout()
+plt.savefig("data/target_distribution.png", dpi=150, bbox_inches="tight")
+plt.close()
+\end{lstlisting}
+
+\begin{exercisebox}{1 — Déséquilibre de classes}
+\begin{enumerate}
+  \item Quelle est la proportion de la classe majoritaire ?
+  \item Ce déséquilibre est-il problématique pour un modèle ML ? Pourquoi ?
+  \item Quelle technique peut-on utiliser pour corriger ce déséquilibre ? (indice : voir tuto 04)
+\end{enumerate}
+\end{exercisebox}
+
+%=============================================================
+\section{Visualisations Univariées}
+%=============================================================
+
+\begin{lstlisting}[style=pythonstyle, caption={Histogrammes des variables numériques}]
+numerical_cols = ["age", "education-num", "hours-per-week",
+                  "capital-gain", "capital-loss"]
+
+fig, axes = plt.subplots(2, 3, figsize=(15, 10))
+axes = axes.flatten()
+
+for i, col in enumerate(numerical_cols):
+    sns.histplot(df[col], kde=True, color="#0054A0",
+                 ax=axes[i], bins=30)
+    axes[i].set_title(f"Distribution : {col}", fontweight="bold")
+    axes[i].set_xlabel(col)
+    axes[i].set_ylabel("Fréquence")
+
+axes[-1].set_visible(False)  # Masquer la case vide
+plt.suptitle("Distributions des variables numériques", fontsize=16,
+             fontweight="bold", y=1.02)
+plt.tight_layout()
+plt.savefig("data/numerical_distributions.png", dpi=150, bbox_inches="tight")
+plt.close()
+\end{lstlisting}
+
+\begin{lstlisting}[style=pythonstyle, caption={Analyse des variables catégorielles}]
+categorical_cols = ["workclass", "education", "marital-status",
+                    "occupation", "sex"]
+
+fig, axes = plt.subplots(3, 2, figsize=(16, 18))
+axes = axes.flatten()
+
+for i, col in enumerate(categorical_cols):
+    order = df[col].value_counts().index
+    sns.countplot(y=col, data=df, order=order,
+                  palette="Blues_r", ax=axes[i])
+    axes[i].set_title(f"Distribution : {col}", fontweight="bold")
+    axes[i].set_xlabel("Nombre d'individus")
+
+axes[-1].set_visible(False)
+plt.tight_layout()
+plt.savefig("data/categorical_distributions.png", dpi=150, bbox_inches="tight")
+plt.close()
+\end{lstlisting}
+
+%=============================================================
+\section{Visualisations Bivariées (vs Cible)}
+%=============================================================
+
+\begin{lstlisting}[style=pythonstyle, caption={Boxplots numériques par classe}]
+fig, axes = plt.subplots(2, 3, figsize=(15, 10))
+axes = axes.flatten()
+
+for i, col in enumerate(numerical_cols):
+    sns.boxplot(x="income", y=col, data=df,
+                palette={0: "#0054A0", 1: "#E37222"},
+                ax=axes[i])
+    axes[i].set_title(f"{col} selon le revenu", fontweight="bold")
+    axes[i].set_xticklabels(["<=50K", ">50K"])
+
+axes[-1].set_visible(False)
+plt.tight_layout()
+plt.savefig("data/boxplots_vs_target.png", dpi=150, bbox_inches="tight")
+plt.close()
+\end{lstlisting}
+
+\begin{lstlisting}[style=pythonstyle, caption={Variables catégorielles vs cible}]
+fig, axes = plt.subplots(3, 2, figsize=(16, 18))
+axes = axes.flatten()
+
+for i, col in enumerate(["workclass", "education", "marital-status",
+                          "occupation", "sex"]):
+    # Taux de churn par catégorie
+    rate = df.groupby(col)["income"].mean().sort_values(ascending=True)
+    rate.plot(kind="barh", ax=axes[i],
+              color=["#0054A0" if v < 0.3 else "#E37222" for v in rate.values])
+    axes[i].set_title(f"Taux revenu>50K par {col}", fontweight="bold")
+    axes[i].set_xlabel("Proportion >50K")
+    axes[i].axvline(x=df["income"].mean(), color="red",
+                    linestyle="--", label="Moyenne globale")
+    axes[i].legend()
+
+axes[-1].set_visible(False)
+plt.tight_layout()
+plt.savefig("data/cat_vs_target.png", dpi=150, bbox_inches="tight")
+plt.close()
+\end{lstlisting}
+
+%=============================================================
+\section{Matrice de Corrélation}
+%=============================================================
+
+\begin{lstlisting}[style=pythonstyle, caption={Heatmap de corrélation}]
+# Sélectionner uniquement les colonnes numériques
+num_df = df.select_dtypes(include=[np.number])
+
+corr = num_df.corr()
+
+plt.figure(figsize=(10, 8))
+mask = np.triu(np.ones_like(corr, dtype=bool))  # Masquer triangle supérieur
+sns.heatmap(corr, annot=True, fmt=".2f", cmap="RdYlBu_r",
+            mask=mask, linewidths=0.5, vmin=-1, vmax=1,
+            annot_kws={"size": 10})
+plt.title("Matrice de corrélation (variables numériques)",
+          fontsize=14, fontweight="bold")
+plt.tight_layout()
+plt.savefig("data/correlation_heatmap.png", dpi=150, bbox_inches="tight")
+plt.close()
+
+# Top corrélations avec la cible
+print("\nCorrélations avec income :")
+print(corr["income"].sort_values(ascending=False))
+\end{lstlisting}
+
+%=============================================================
+\section{Détection des Outliers}
+%=============================================================
+
+\begin{lstlisting}[style=pythonstyle, caption={Détection par la méthode IQR}]
+def detect_outliers_iqr(df, col):
+    """Détecte les outliers par la méthode IQR (Inter-Quartile Range)."""
+    Q1 = df[col].quantile(0.25)
+    Q3 = df[col].quantile(0.75)
+    IQR = Q3 - Q1
+    lower = Q1 - 1.5 * IQR
+    upper = Q3 + 1.5 * IQR
+    n_outliers = ((df[col] < lower) | (df[col] > upper)).sum()
+    pct = n_outliers / len(df) * 100
+    return {"lower": lower, "upper": upper, "n_outliers": n_outliers, "pct": pct}
+
+print("Analyse des outliers :")
+print(f"{'Variable':<20} {'Lower':>10} {'Upper':>10} {'N outliers':>12} {'%':>8}")
+print("-" * 65)
+for col in ["age", "education-num", "hours-per-week", "capital-gain"]:
+    res = detect_outliers_iqr(df, col)
+    print(f"{col:<20} {res['lower']:>10.1f} {res['upper']:>10.1f} "
+          f"{res['n_outliers']:>12} {res['pct']:>7.1f}%")
+\end{lstlisting}
+
+%=============================================================
+\section{Exercices de Synthèse}
+%=============================================================
+
+\begin{exercisebox}{2 — Rapport EDA}
+En utilisant le fichier \texttt{code/data\_exploration.py}, réalisez une EDA
+complète sur votre propre dataset :
+\begin{enumerate}
+  \item Chargez et inspectez les dimensions, types, valeurs manquantes
+  \item Analysez la variable cible (distribution, déséquilibre)
+  \item Créez au moins 4 visualisations pertinentes
+  \item Calculez la matrice de corrélation
+  \item Rédigez un rapport de 2 pages avec vos observations principales
+\end{enumerate}
+\textbf{Rendu :} script Python + rapport PDF
+\end{exercisebox}
+
+%=============================================================
+\section*{Récapitulatif}
+%=============================================================
+
+\begin{resultbox}
+\textbf{Acquis de ce tutoriel :}
+\begin{itemize}
+  \item[$\checkmark$] Inspection générale : \py{shape}, \py{dtypes}, \py{describe()}
+  \item[$\checkmark$] Valeurs manquantes : \py{isnull().sum()}, matrice missingno
+  \item[$\checkmark$] Analyse de la cible : déséquilibre, distribution
+  \item[$\checkmark$] Visualisations : histogrammes, boxplots, barplots, heatmap
+  \item[$\checkmark$] Détection d'outliers : méthode IQR
+
+  \medskip
+  \textbf{Script de référence :} \texttt{code/data\_exploration.py}\\
+  \textbf{Prochain tuto :} \texttt{tuto\_02\_preprocessing.pdf}
+\end{itemize}
+\end{resultbox}
+
+\end{document}

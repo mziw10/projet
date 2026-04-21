@@ -1,0 +1,270 @@
+% =============================================================
+% TUTORIEL 07 — Docker & Docker Compose
+% Semaine 12 — Module Python DS2
+% =============================================================
+\input{latex_template}
+\begin{document}
+
+\tutotitle{07}{Conteneurisation avec Docker}{Semaine 12}%
+{Dockeriser le backend FastAPI et le frontend React, orchestrer avec Docker Compose}
+
+\tableofcontents\newpage
+
+%=============================================================
+\section{Introduction}
+%=============================================================
+
+\begin{objectivebox}
+À la fin de ce tutoriel vous saurez :
+\begin{itemize}
+  \item Comprendre les concepts Docker (image, container, registry)
+  \item Écrire un \textbf{Dockerfile} pour le backend Python
+  \item Écrire un \textbf{Dockerfile} pour le frontend React (multi-stage)
+  \item Orchestrer les deux services avec \textbf{Docker Compose}
+  \item Lancer l'application complète avec \texttt{docker compose up}
+\end{itemize}
+\end{objectivebox}
+
+\begin{conceptbox}{Pourquoi Docker ?}
+Sans Docker, chaque développeur doit installer manuellement Python, Node.js, les
+bibliothèques, etc. Avec Docker :
+\begin{itemize}
+  \item L'application s'exécute identiquement partout (dev, prod, cloud)
+  \item Les dépendances sont isolées dans un \emph{conteneur}
+  \item Le déploiement devient une seule commande : \texttt{docker compose up}
+\end{itemize}
+\end{conceptbox}
+
+%=============================================================
+\section{Concepts Fondamentaux}
+%=============================================================
+
+\begin{conceptbox}{Image vs Conteneur}
+\begin{itemize}
+  \item \textbf{Image} : recette de cuisine (blueprint immuable)
+  \item \textbf{Conteneur} : plat cuisiné (instance en cours d'exécution)
+  \item \textbf{Registry} : supermarché d'images (ex: Docker Hub, GitHub Container Registry)
+\end{itemize}
+\end{conceptbox}
+
+\begin{lstlisting}[style=bashstyle]
+# Commandes Docker de base
+docker build -t mon-image .       # Construire une image
+docker run -p 8000:8000 mon-image # Lancer un conteneur
+docker ps                          # Lister les conteneurs actifs
+docker images                      # Lister les images locales
+docker stop <container_id>         # Arrêter un conteneur
+docker logs <container_id>         # Voir les logs
+\end{lstlisting}
+
+%=============================================================
+\section{Dockerfile — Backend FastAPI}
+%=============================================================
+
+\begin{lstlisting}[style=pythonstyle, caption={Dockerfile.backend}]
+# Partir d'une image Python officielle (slim = légère)
+FROM python:3.11-slim
+
+# Répertoire de travail dans le conteneur
+WORKDIR /app
+
+# Copier et installer les dépendances d'abord
+# (optimisation du cache Docker)
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Copier le reste du code
+COPY code/ ./code/
+COPY data/ ./data/
+
+# Exposer le port de l'API
+EXPOSE 8000
+
+# Commande de démarrage
+CMD ["uvicorn", "code.app:app", "--host", "0.0.0.0", "--port", "8000"]
+\end{lstlisting}
+
+\begin{lstlisting}[style=bashstyle]
+# Construire et tester le backend seul
+docker build -f Dockerfile.backend -t ml-backend .
+docker run -p 8000:8000 ml-backend
+# --> http://localhost:8000/docs
+\end{lstlisting}
+
+%=============================================================
+\section{Dockerfile — Frontend React (Multi-Stage)}
+%=============================================================
+
+\begin{lstlisting}[style=pythonstyle, caption={Dockerfile.frontend}]
+# ============ STAGE 1 : Build ============
+FROM node:20-alpine AS builder
+
+WORKDIR /app
+
+# Copier les fichiers de dépendances
+COPY frontend/package*.json ./
+
+# Installer les dépendances Node
+RUN npm ci
+
+# Copier le code source
+COPY frontend/ .
+
+# Construire la version de production
+RUN npm run build
+# --> les fichiers sont dans /app/dist/
+
+
+# ============ STAGE 2 : Serveur Nginx ============
+FROM nginx:alpine
+
+# Copier les fichiers buildés dans Nginx
+COPY --from=builder /app/dist /usr/share/nginx/html
+
+# Configuration Nginx pour React Router (SPA)
+RUN echo 'server { \
+  listen 80; \
+  location / { \
+    root /usr/share/nginx/html; \
+    try_files $uri $uri/ /index.html; \
+  } \
+}' > /etc/nginx/conf.d/default.conf
+
+EXPOSE 80
+
+CMD ["nginx", "-g", "daemon off;"]
+\end{lstlisting}
+
+\begin{tipbox}
+Le build multi-stage réduit la taille finale de l'image en ne gardant que
+les fichiers buildés (pas Node.js ni le code source). L'image finale fait
+environ 30 Mo au lieu de 500 Mo.
+\end{tipbox}
+
+%=============================================================
+\section{Docker Compose — Orchestration}
+%=============================================================
+
+\begin{lstlisting}[style=pythonstyle, caption={docker-compose.yml}]
+version: '3.9'
+
+services:
+
+  # -------- Backend FastAPI --------
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    container_name: ml-backend
+    ports:
+      - "8000:8000"       # host:container
+    volumes:
+      - ./data:/app/data  # Monter le dossier data
+    environment:
+      - PYTHONPATH=/app
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    restart: unless-stopped
+
+  # -------- Frontend React --------
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    container_name: ml-frontend
+    ports:
+      - "80:80"            # Application sur http://localhost
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+networks:
+  default:
+    name: ml-network
+\end{lstlisting}
+
+\begin{lstlisting}[style=bashstyle]
+# Construire et lancer tous les services
+docker compose up --build
+
+# En arrière-plan (detached mode)
+docker compose up --build -d
+
+# Voir les logs
+docker compose logs -f backend
+docker compose logs -f frontend
+
+# Arrêter tout
+docker compose down
+
+# Arrêter et supprimer les volumes
+docker compose down -v
+\end{lstlisting}
+
+%=============================================================
+\section{Variable d'Environnement — URL de l'API}
+%=============================================================
+
+\begin{lstlisting}[style=pythonstyle, caption={Configuration de l'URL API dans React}]
+// frontend/src/api/predict.js
+// Utiliser une variable d'environnement Vite
+const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8000'
+
+export async function predictIncome(formData) {
+  const response = await fetch(`${API_BASE}/predict`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(formData)
+  })
+  return response.json()
+}
+\end{lstlisting}
+
+\begin{lstlisting}[style=bashstyle]
+# frontend/.env.production
+VITE_API_URL=http://backend:8000
+\end{lstlisting}
+
+%=============================================================
+\section{Exercice Final}
+%=============================================================
+
+\begin{exercisebox}{1 — Application Dockerisée}
+\begin{enumerate}
+  \item Écrivez le \texttt{Dockerfile.backend} pour votre API
+  \item Écrivez le \texttt{Dockerfile.frontend} en multi-stage
+  \item Créez le \texttt{docker-compose.yml} avec les deux services
+  \item Lancez \texttt{docker compose up --build} et vérifiez que tout fonctionne
+  \item Testez la prédiction depuis le frontend (\texttt{http://localhost})
+  \item Capturez les logs avec \texttt{docker compose logs}
+\end{enumerate}
+\textbf{Rendu :} \texttt{Dockerfile.backend}, \texttt{Dockerfile.frontend},
+\texttt{docker-compose.yml} + capture d'écran de l'app
+\end{exercisebox}
+
+%=============================================================
+\section*{Récapitulatif}
+%=============================================================
+
+\begin{resultbox}
+\textbf{Acquis de ce tutoriel :}
+\begin{itemize}
+  \item[$\checkmark$] Concepts Docker : image, conteneur, registry
+  \item[$\checkmark$] \texttt{Dockerfile} backend Python/FastAPI
+  \item[$\checkmark$] \texttt{Dockerfile} frontend React (multi-stage + Nginx)
+  \item[$\checkmark$] \texttt{docker-compose.yml} : orchestrer plusieurs services
+  \item[$\checkmark$] Healthcheck, volumes, variables d'environnement
+  \item[$\checkmark$] Commandes : \texttt{build}, \texttt{up}, \texttt{down}, \texttt{logs}
+
+  \medskip
+  \textbf{Fichiers de référence :} \texttt{Dockerfile.backend}, \texttt{Dockerfile.frontend},
+  \texttt{docker-compose.yml}\\
+  \textbf{Prochaine étape :} Soutenance finale (Semaine 13)
+\end{itemize}
+\end{resultbox}
+
+\end{document}

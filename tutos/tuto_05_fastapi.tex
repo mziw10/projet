@@ -1,0 +1,329 @@
+% =============================================================
+% TUTORIEL 05 — API Backend avec FastAPI
+% Semaines 8-9 — Module Python DS2
+% =============================================================
+\input{latex_template}
+\begin{document}
+
+\tutotitle{05}{Backend API avec FastAPI}{Semaines 8--9}%
+{Déployer un modèle ML comme API REST avec FastAPI et Uvicorn}
+
+\tableofcontents\newpage
+
+%=============================================================
+\section{Introduction aux APIs REST}
+%=============================================================
+
+\begin{objectivebox}
+À la fin de ce tutoriel vous saurez :
+\begin{itemize}
+  \item Comprendre le principe d'une API REST
+  \item Créer une API avec \textbf{FastAPI}
+  \item Valider les données d'entrée avec \textbf{Pydantic}
+  \item Exposer un modèle ML via des endpoints \texttt{/predict}
+  \item Tester l'API avec Swagger UI et \texttt{curl}
+  \item Configurer le CORS pour la communication avec React
+\end{itemize}
+\end{objectivebox}
+
+\begin{conceptbox}{Qu'est-ce qu'une API REST ?}
+Une \textbf{API REST} (Application Programming Interface) est un service web
+qui reçoit des requêtes HTTP et retourne des données (généralement en JSON).
+\begin{itemize}
+  \item \textbf{GET} : récupérer des données
+  \item \textbf{POST} : envoyer des données pour traitement
+  \item \textbf{PUT/PATCH} : modifier des données
+  \item \textbf{DELETE} : supprimer des données
+\end{itemize}
+\end{conceptbox}
+
+%=============================================================
+\section{Installation}
+%=============================================================
+
+\begin{lstlisting}[style=bashstyle]
+pip install fastapi uvicorn[standard] pydantic python-multipart
+\end{lstlisting}
+
+%=============================================================
+\section{Première API FastAPI}
+%=============================================================
+
+\begin{lstlisting}[style=pythonstyle, caption={Hello World FastAPI}]
+from fastapi import FastAPI
+
+# Créer l'application
+app = FastAPI(
+    title="Mon API ML",
+    description="API de prédiction du revenu (Adult Income)",
+    version="1.0.0"
+)
+
+@app.get("/")
+def root():
+    """Endpoint racine."""
+    return {"message": "Bienvenue sur l'API de prédiction !"}
+
+@app.get("/health")
+def health():
+    """Vérification que l'API fonctionne."""
+    return {"status": "ok", "version": "1.0.0"}
+
+# Lancer avec : uvicorn app:app --reload --port 8000
+\end{lstlisting}
+
+\begin{lstlisting}[style=bashstyle]
+# Lancer l'API
+uvicorn code.app:app --reload --host 0.0.0.0 --port 8000
+
+# Swagger UI automatique :
+# http://localhost:8000/docs
+\end{lstlisting}
+
+%=============================================================
+\section{Validation avec Pydantic}
+%=============================================================
+
+\begin{lstlisting}[style=pythonstyle, caption={Modèle Pydantic pour validation}]
+from pydantic import BaseModel, Field, validator
+from typing import Optional
+
+class IndividualData(BaseModel):
+    """Données d'un individu pour la prédiction de revenu."""
+
+    age:              int   = Field(..., ge=17, le=100,
+                                    description="Âge (17-100)")
+    workclass:        str   = Field(..., description="Secteur d'activité")
+    education_num:    int   = Field(..., ge=1, le=16,
+                                    description="Niveau d'études (1-16)")
+    marital_status:   str   = Field(..., description="Situation matrimoniale")
+    occupation:       str   = Field(..., description="Profession")
+    relationship:     str   = Field(..., description="Rôle familial")
+    race:             str   = Field(..., description="Origine")
+    sex:              str   = Field(..., description="Sexe")
+    capital_gain:     float = Field(0.0, ge=0, description="Gains en capital")
+    capital_loss:     float = Field(0.0, ge=0, description="Pertes en capital")
+    hours_per_week:   int   = Field(..., ge=1, le=99,
+                                    description="Heures travaillées/semaine")
+    native_country:   str   = Field("United-States",
+                                     description="Pays d'origine")
+
+    @validator("sex")
+    def validate_sex(cls, v):
+        if v not in ["Male", "Female"]:
+            raise ValueError("sex doit être 'Male' ou 'Female'")
+        return v
+
+    class Config:
+        schema_extra = {
+            "example": {
+                "age": 35,
+                "workclass": "Private",
+                "education_num": 13,
+                "marital_status": "Married-civ-spouse",
+                "occupation": "Exec-managerial",
+                "relationship": "Husband",
+                "race": "White",
+                "sex": "Male",
+                "capital_gain": 0.0,
+                "capital_loss": 0.0,
+                "hours_per_week": 40,
+                "native_country": "United-States"
+            }
+        }
+\end{lstlisting}
+
+%=============================================================
+\section{Endpoint de Prédiction}
+%=============================================================
+
+\begin{lstlisting}[style=pythonstyle, caption={API complète avec modèle ML}]
+from fastapi import FastAPI, HTTPException, UploadFile, File
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
+import pandas as pd
+import joblib, os, io
+
+app = FastAPI(
+    title="API Adult Income — Prédiction de Revenu",
+    description="Prédit si le revenu annuel dépasse 50K$",
+    version="2.0.0"
+)
+
+# --- CORS (pour React frontend) ---
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173"],  # URL React dev
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# --- Chargement du modèle ---
+MODEL_PATH = "data/best_model_pipeline.pkl"
+model = None
+if os.path.exists(MODEL_PATH):
+    model = joblib.load(MODEL_PATH)
+    print(f"Modèle chargé depuis {MODEL_PATH}")
+else:
+    print(f"ATTENTION : modèle non trouvé à {MODEL_PATH}")
+
+
+class IndividualData(BaseModel):
+    age:            int   = Field(..., ge=17, le=100)
+    workclass:      str   = "Private"
+    education_num:  int   = Field(..., ge=1, le=16)
+    marital_status: str   = "Never-married"
+    occupation:     str   = "Other-service"
+    relationship:   str   = "Not-in-family"
+    race:           str   = "White"
+    sex:            str   = "Male"
+    capital_gain:   float = 0.0
+    capital_loss:   float = 0.0
+    hours_per_week: int   = Field(..., ge=1, le=99)
+    native_country: str   = "United-States"
+
+
+@app.get("/health")
+def health_check():
+    return {
+        "status": "ok" if model else "degraded",
+        "model_loaded": model is not None,
+        "model_path": MODEL_PATH
+    }
+
+
+@app.post("/predict")
+def predict_income(data: IndividualData):
+    """Prédiction pour un individu unique."""
+    if not model:
+        raise HTTPException(
+            status_code=503,
+            detail="Modèle non disponible. Lancez d'abord modeling.py"
+        )
+
+    # Convertir en DataFrame (le modèle attend ce format)
+    input_df = pd.DataFrame([{
+        "age":            data.age,
+        "workclass":      data.workclass,
+        "education-num":  data.education_num,
+        "marital-status": data.marital_status,
+        "occupation":     data.occupation,
+        "relationship":   data.relationship,
+        "race":           data.race,
+        "sex":            data.sex,
+        "capital-gain":   data.capital_gain,
+        "capital-loss":   data.capital_loss,
+        "hours-per-week": data.hours_per_week,
+        "native-country": data.native_country
+    }])
+
+    prediction  = int(model.predict(input_df)[0])
+    probability = float(model.predict_proba(input_df)[0][1])
+
+    return {
+        "prediction":   prediction,
+        "label":        ">50K" if prediction == 1 else "<=50K",
+        "probability":  round(probability, 4),
+        "confidence":   f"{probability * 100:.1f}%"
+    }
+
+
+@app.post("/predict_batch")
+async def predict_batch(file: UploadFile = File(...)):
+    """Prédiction sur un fichier CSV (plusieurs individus)."""
+    if not model:
+        raise HTTPException(status_code=503, detail="Modèle non disponible")
+
+    if not file.filename.endswith(".csv"):
+        raise HTTPException(status_code=400, detail="Le fichier doit être un CSV")
+
+    content = await file.read()
+    df = pd.read_csv(io.BytesIO(content))
+
+    required = ["age", "workclass", "education-num", "marital-status",
+                 "occupation", "relationship", "race", "sex",
+                 "capital-gain", "capital-loss", "hours-per-week",
+                 "native-country"]
+
+    missing_cols = [c for c in required if c not in df.columns]
+    if missing_cols:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Colonnes manquantes : {missing_cols}"
+        )
+
+    df["prediction"]  = model.predict(df[required])
+    df["probability"] = model.predict_proba(df[required])[:, 1].round(4)
+    df["label"]       = df["prediction"].map({1: ">50K", 0: "<=50K"})
+
+    return {
+        "total":         len(df),
+        "above_50k":     int((df["prediction"] == 1).sum()),
+        "below_50k":     int((df["prediction"] == 0).sum()),
+        "predictions":   df[["prediction", "label", "probability"]]
+                           .to_dict(orient="records")
+    }
+
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0", port=8000)
+\end{lstlisting}
+
+%=============================================================
+\section{Tester l'API}
+%=============================================================
+
+\subsection{Via Swagger UI}
+Ouvrez \url{http://localhost:8000/docs} dans votre navigateur.
+FastAPI génère automatiquement une interface interactive.
+
+\subsection{Via curl}
+
+\begin{lstlisting}[style=bashstyle]
+# Test endpoint health
+curl http://localhost:8000/health
+
+# Test prédiction individuelle
+curl -X POST "http://localhost:8000/predict" \
+  -H "Content-Type: application/json" \
+  -d '{"age": 35, "workclass": "Private", "education_num": 13,
+       "marital_status": "Married-civ-spouse", "occupation": "Exec-managerial",
+       "relationship": "Husband", "race": "White", "sex": "Male",
+       "capital_gain": 0, "capital_loss": 0,
+       "hours_per_week": 40, "native_country": "United-States"}'
+\end{lstlisting}
+
+\begin{exercisebox}{1 — API Fonctionnelle}
+\begin{enumerate}
+  \item Adaptez le fichier \texttt{code/app.py} à votre propre dataset
+  \item Créez un endpoint \texttt{GET /features} qui retourne la liste des features attendues
+  \item Ajoutez un endpoint \texttt{GET /model\_info} qui retourne le type de modèle et sa version MLflow
+  \item Testez tous vos endpoints via Swagger UI
+\end{enumerate}
+\textbf{Rendu :} \texttt{code/app.py} + captures Swagger UI
+\end{exercisebox}
+
+%=============================================================
+\section*{Récapitulatif}
+%=============================================================
+
+\begin{resultbox}
+\textbf{Acquis de ce tutoriel :}
+\begin{itemize}
+  \item[$\checkmark$] API REST : GET, POST, codes de statut
+  \item[$\checkmark$] \textbf{FastAPI} : décorateurs, routing
+  \item[$\checkmark$] \textbf{Pydantic} : validation automatique des données
+  \item[$\checkmark$] Endpoint \texttt{/predict} : charger modèle pkl, retourner JSON
+  \item[$\checkmark$] Endpoint \texttt{/predict\_batch} : upload CSV
+  \item[$\checkmark$] \textbf{CORS} : configuration pour React
+  \item[$\checkmark$] Tests : Swagger UI, curl
+
+  \medskip
+  \textbf{Script de référence :} \texttt{code/app.py}\\
+  \textbf{Prochain tuto :} \texttt{tuto\_06\_react.pdf}
+\end{itemize}
+\end{resultbox}
+
+\end{document}

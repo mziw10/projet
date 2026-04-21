@@ -1,0 +1,202 @@
+% =============================================================
+% COURS 04 — FastAPI
+% Slides Beamer — Module Python DS2
+% =============================================================
+\documentclass[aspectratio=169, 10pt]{beamer}
+\usetheme{Madrid}
+\usecolortheme[RGB={0,84,159}]{structure}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}[frame number]
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{booktabs}
+
+\definecolor{codebg}{RGB}{40,44,52}
+\definecolor{codegreen}{RGB}{152,195,121}
+\definecolor{codecyan}{RGB}{86,182,194}
+\definecolor{primaryblue}{RGB}{0,84,159}
+
+\lstset{language=Python,backgroundcolor=\color{codebg},
+  basicstyle=\ttfamily\tiny\color{white},keywordstyle=\color{codecyan}\bfseries,
+  stringstyle=\color{codegreen},breaklines=true,showstringspaces=false,frame=none}
+
+\title{\textbf{FastAPI}}
+\subtitle{Déployer un Modèle ML comme API REST}
+\author{H. Ghazouani}
+\institute{Module Python pour Data Science 2}
+\date{2025 -- 2026}
+
+\begin{document}
+\begin{frame}\titlepage\end{frame}
+\begin{frame}{Plan}\tableofcontents\end{frame}
+
+\section{Qu'est-ce qu'une API REST ?}
+\begin{frame}{API REST — Fondamentaux}
+\begin{block}{API = Application Programming Interface}
+Interface qui permet à deux programmes de communiquer.
+\textbf{REST} (Representational State Transfer) est le style d'architecture le plus utilisé.
+\end{block}
+
+\begin{columns}
+\begin{column}{0.55\textwidth}
+\begin{table}
+\small
+\begin{tabular}{lll}
+\toprule
+\textbf{Méthode} & \textbf{Action} & \textbf{Exemple} \\
+\midrule
+GET & Lire & \texttt{GET /health} \\
+POST & Créer/Traiter & \texttt{POST /predict} \\
+PUT & Modifier & \texttt{PUT /model/v2} \\
+DELETE & Supprimer & \texttt{DELETE /run/42} \\
+\bottomrule
+\end{tabular}
+\end{table}
+\end{column}
+\begin{column}{0.4\textwidth}
+\textbf{Codes de statut HTTP} :
+\begin{itemize}
+  \item \textbf{200} : OK
+  \item \textbf{201} : Créé
+  \item \textbf{400} : Mauvaise requête
+  \item \textbf{422} : Données invalides
+  \item \textbf{500} : Erreur serveur
+  \item \textbf{503} : Service indisponible
+\end{itemize}
+\end{column}
+\end{columns}
+\end{frame}
+
+\section{Pourquoi FastAPI ?}
+\begin{frame}{FastAPI vs Flask vs Django REST}
+\begin{table}
+\small
+\begin{tabular}{lccc}
+\toprule
+& \textbf{FastAPI} & \textbf{Flask} & \textbf{Django REST} \\
+\midrule
+Performance & $\checkmark\checkmark\checkmark$ & $\checkmark\checkmark$ & $\checkmark$ \\
+Validation auto & $\checkmark\checkmark\checkmark$ & $\times$ & $\checkmark$ \\
+Swagger UI auto & $\checkmark\checkmark\checkmark$ & $\times$ & Partiel \\
+Async natif & $\checkmark\checkmark\checkmark$ & $\checkmark$ & $\checkmark$ \\
+Type hints & $\checkmark\checkmark\checkmark$ & $\times$ & $\times$ \\
+Courbe d'apprentissage & Facile & Très facile & Moyen \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{exampleblock}{FastAPI = Flask + validation automatique + docs gratuites}
+FastAPI utilise les \textbf{type hints Python} pour valider les données
+et générer automatiquement la documentation Swagger UI.
+\end{exampleblock}
+\end{frame}
+
+\section{Structure d'une application FastAPI}
+\begin{frame}[fragile]{Hello World FastAPI}
+\begin{lstlisting}
+from fastapi import FastAPI
+
+app = FastAPI(title="Mon API ML", version="1.0.0")
+
+@app.get("/health")
+def health():
+    """Vérification de l'état de l'API."""
+    return {"status": "ok"}
+
+@app.post("/predict")
+def predict(data: dict):
+    """Endpoint de prédiction (exemple simplifié)."""
+    return {"prediction": 1, "label": ">50K"}
+
+# Lancer avec :
+# uvicorn app:app --reload --port 8000
+# Swagger UI : http://localhost:8000/docs
+\end{lstlisting}
+
+\begin{block}{Ce que FastAPI génère automatiquement}
+\begin{itemize}
+  \item Documentation Swagger UI (\texttt{/docs})
+  \item Documentation ReDoc (\texttt{/redoc})
+  \item Schéma OpenAPI (\texttt{/openapi.json})
+\end{itemize}
+\end{block}
+\end{frame}
+
+\section{Pydantic — Validation}
+\begin{frame}[fragile]{Validation avec Pydantic}
+\begin{lstlisting}
+from pydantic import BaseModel, Field, validator
+
+class IndividualData(BaseModel):
+    age:            int   = Field(..., ge=17, le=100)
+    education_num:  int   = Field(..., ge=1, le=16)
+    hours_per_week: int   = Field(..., ge=1, le=99)
+    sex:            str   = "Male"
+
+    @validator("sex")
+    def validate_sex(cls, v):
+        if v not in ["Male", "Female"]:
+            raise ValueError("Doit être 'Male' ou 'Female'")
+        return v
+
+# Si age=150, FastAPI retourne automatiquement :
+# {"detail": [{"loc": ["body", "age"],
+#              "msg": "ensure this value is less than or equal to 100",
+#              "type": "value_error.number.not_le"}]}
+\end{lstlisting}
+
+\begin{alertblock}{Avantage clé}
+Aucune validation manuelle à écrire ! Pydantic gère tout automatiquement.
+\end{alertblock}
+\end{frame}
+
+\section{Déployer un modèle ML}
+\begin{frame}[fragile]{Charger et utiliser le modèle}
+\begin{lstlisting}
+import joblib, pandas as pd
+from fastapi import FastAPI, HTTPException
+
+app = FastAPI()
+
+# Chargement au démarrage de l'API
+try:
+    model = joblib.load("data/best_model_pipeline.pkl")
+except FileNotFoundError:
+    model = None
+
+@app.post("/predict")
+def predict(data: IndividualData):
+    if not model:
+        raise HTTPException(503, "Modèle non disponible")
+
+    input_df = pd.DataFrame([data.dict()])
+    pred = int(model.predict(input_df)[0])
+    prob = float(model.predict_proba(input_df)[0][1])
+
+    return {
+        "prediction": pred,
+        "label":      ">50K" if pred == 1 else "<=50K",
+        "probability": round(prob, 4)
+    }
+\end{lstlisting}
+\end{frame}
+
+\begin{frame}{Résumé}
+\begin{block}{Ce qu'il faut retenir}
+\begin{enumerate}
+  \item Une API REST expose des fonctionnalités via des endpoints HTTP
+  \item \textbf{FastAPI} = performances + validation + docs automatiques
+  \item \textbf{Pydantic} valide les données d'entrée automatiquement
+  \item Le modèle est chargé \textbf{une seule fois} au démarrage (\texttt{joblib.load()})
+  \item Le CORS est nécessaire pour la communication avec React
+  \item Swagger UI (\texttt{/docs}) = outil de test intégré
+\end{enumerate}
+\end{block}
+\textbf{Référence tutoriel :} \texttt{tuto\_05\_fastapi.pdf}\\
+\textbf{Script de référence :} \texttt{code/app.py}
+\end{frame}
+
+\end{document}
